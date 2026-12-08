@@ -3,7 +3,7 @@
 items: one row per GitHub issue.
   status: active | done | failed | duplicate | unsupported | closed (issue closed by hand)
 steps: one row per (issue, step).
-  status: pending | running | waiting | done | failed
+  status: pending | running | waiting | done | failed | skipped (optional step not done: over threshold or given up)
   'failed' means the last attempt failed; it is retried while attempts < max.
   'waiting' is used by the transcribe step: queued for the heavy whisper job.
 """
@@ -205,7 +205,7 @@ class State:
     def reset_steps(self, issue: int, steps: list[str]) -> None:
         marks = ", ".join("?" for _ in steps)
         self.db.execute(
-            f"UPDATE steps SET status = 'pending', attempts = 0, last_error = NULL, updated_at = ? "
+            f"UPDATE steps SET status = 'pending', attempts = 0, last_error = NULL, data = NULL, updated_at = ? "
             f"WHERE issue = ? AND step IN ({marks})",
             (time.time(), issue, *steps),
         )

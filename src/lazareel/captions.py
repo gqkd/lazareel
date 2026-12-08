@@ -70,6 +70,17 @@ def parse_cues(text: str) -> list[Segment]:
     return segments
 
 
+def parse_mmss(value: str | None) -> float | None:
+    """'MM:SS' or 'H:MM:SS' (fractions allowed) to seconds; None if unparsable."""
+    if not value:
+        return None
+    m = re.fullmatch(r"\s*(?:(\d+):)?(\d{1,3}):(\d{1,2}(?:\.\d+)?)\s*", value)
+    if not m:
+        return None
+    h, mnt, s = m.groups()
+    return int(h or 0) * 3600 + int(mnt) * 60 + float(s)
+
+
 def parse_file(path: Path) -> list[Segment]:
     if path.suffix == ".json3":
         return parse_json3(json.loads(path.read_text()))

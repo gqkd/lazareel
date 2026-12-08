@@ -59,8 +59,10 @@ def test_events_and_reset_steps(tmp_path):
                 platform="youtube", video_id="v", canonical_url="c")
     assert st.get_item(2).runs == 1
     for step in ("download", "transcribe", "report", "publish"):
-        st.set_step(2, step, "done")
+        st.set_step(2, step, "done", data={"run": 1})
     st.reset_steps(2, ["report", "publish"])
+    assert st.get_step(2, "report").data == {}
+    assert st.get_step(2, "transcribe").data == {"run": 1}
     assert st.get_step(2, "transcribe").status == "done"
     assert st.get_step(2, "report").status == "pending"
     st.add_event("published", "Issue #2: report pubblicato", 2)

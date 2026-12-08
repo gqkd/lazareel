@@ -11,13 +11,15 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 import subprocess
 import time
 from pathlib import Path
 from typing import Any
 
+from .captions import parse_mmss as parse_ts
 from .config import Config
+from .publish import cell
+from .texts import t
 
 log = logging.getLogger(__name__)
 
@@ -84,19 +86,37 @@ SCHEMA: dict[str, Any] = {
 }
 
 
+UPLOAD_PREFIX = "lazareel-"
+
+
 class VisionError(RuntimeError):
     pass
 
 
-def parse_ts(value: str | None) -> float | None:
-    """'MM:SS' or 'H:MM:SS' (fractions allowed) to seconds."""
-    if not value:
-        return None
-    m = re.fullmatch(r"\s*(?:(\d+):)?(\d{1,3}):(\d{1,2}(?:\.\d+)?)\s*", value)
-    if not m:
-        return None
-    h, mnt, s = m.groups()
-    return int(h or 0) * 3600 + int(mnt) * 60 + float(s)
+def _delete(client: Any, name: str) -> bool:
+    for attempt in range(3):
+        try:
+            client.files.delete(name=name)
+            return True
+        except Exception as exc:  # noqa: BLE001  network hiccups: retry, files expire after 48h anyway
+            if attempt == 2:
+                log.warning("could not delete Gemini file %s: %s", name, exc)
+            time.sleep(2 * (attempt + 1))
+    return False
+
+
+def cleanup_leftovers(client: Any) -> int:
+    """Delete files a previous run uploaded but could not delete (only ours, by display name)."""
+    removed = 0
+    try:
+        for f in client.files.list():
+            if (f.display_name or "").startswith(UPLOAD_PREFIX) and _delete(client, f.name):
+                removed += 1
+    except Exception as exc:  # noqa: BLE001
+        log.warning("could not list Gemini files: %s", exc)
+    if removed:
+        log.info("deleted %d leftover Gemini file(s)", removed)
+    return removed
 
 
 def build_prompt(caption: str, cfg: Config) -> str:
@@ -117,10 +137,12 @@ def analyze(videos: list[Path], caption: str, cfg: Config) -> tuple[dict[str, An
     if not key:
         raise VisionError("GEMINI_API_KEY is not set (.env)")
     client = genai.Client(api_key=key)
+    cleanup_leftovers(client)
     uploaded = []
     try:
         for path in videos:
-            uploaded.append(client.files.upload(file=str(path), config={"mime_type": "video/mp4"}))
+            config = {"mime_type": "video/mp4", "display_name": f"{UPLOAD_PREFIX}{path.stem}"}
+            uploaded.append(client.files.upload(file=str(path), config=config))
         deadline = time.monotonic() + 300
         for i, f in enumerate(uploaded):
             while f.state is None or f.state.name == "PROCESSING":
@@ -174,10 +196,7 @@ def analyze(videos: list[Path], caption: str, cfg: Config) -> tuple[dict[str, An
         return analysis, usage
     finally:
         for f in uploaded:
-            try:
-                client.files.delete(name=f.name)
-            except Exception as exc:  # noqa: BLE001
-                log.warning("could not delete Gemini file %s: %s", f.name, exc)
+            _delete(client, f.name)
 
 
 def extract_frames(
@@ -216,3 +235,53 @@ def extract_frames(
         else:
             log.warning("frame at %s (part %s) failed: %s", kf.get("at"), part, proc.stderr.strip()[:200])
     return frames
+
+
+def _fence(text: str) -> str:
+    """Untrusted on-screen text as a literal block that cannot break out of its fence."""
+    body = (text or "").strip().replace("~~~", "~ ~ ~")
+    return f"~~~text\n{body}\n~~~"
+
+
+def _where(part: Any, at: Any, parts: int) -> str:
+    at = at or ""
+    return f"{t_part(part)} {at}".strip() if parts > 1 else str(at)
+
+
+def t_part(part: Any) -> str:
+    return f"[{part}]" if part else ""
+
+
+def render_markdown(data: dict[str, Any], parts: int, lang: str) -> str:
+    """analisi_video.md from analysis.json (analysis, usage, frames)."""
+    a = data["analysis"]
+    usage = data.get("usage") or {}
+    out = [f"# {t(lang, 'vision_title')}", "", t(lang, "vision_note", model=usage.get("model", "Gemini")), ""]
+    out += [f"## {t(lang, 'vision_summary')}", "", " ".join((a.get("summary") or "").split()), ""]
+
+    if data.get("frames"):
+        out += [f"## {t(lang, 'vision_frames')}", ""]
+        for n, f in enumerate(data["frames"], 1):
+            where = _where(f.get("part"), f.get("at"), parts)
+            out += [f"**{where}** {cell(f.get('reason'), 300)}", "", f"![frame {n}]({f['file']})", ""]
+
+    if a.get("on_screen"):
+        out += [f"## {t(lang, 'vision_timeline')}", ""]
+        for e in a["on_screen"]:
+            span = e.get("start", "") + (f"-{e['end']}" if e.get("end") else "")
+            out += [f"### {_where(e.get('part'), span, parts)}", "", cell(e.get("visual"), 600), ""]
+            if (e.get("text_on_screen") or "").strip():
+                out += [f"{t(lang, 'vision_text_on_screen')}:", "", _fence(e["text_on_screen"]), ""]
+            if (e.get("speech") or "").strip():
+                out += [f"{t(lang, 'vision_speech')}: {cell(e['speech'], 600)}", ""]
+
+    if a.get("entities"):
+        out += [f"## {t(lang, 'vision_entities')}", "", t(lang, "vision_entities_columns"), "|---|---|---|---|---|"]
+        for e in a["entities"]:
+            url = cell(e.get("url"), 200)
+            out.append(
+                f"| {cell(e.get('kind'))} | {cell(e.get('name'))} | {url} | "
+                f"{cell(_where(e.get('part'), e.get('at'), parts))} | {cell(e.get('source'))} |"
+            )
+        out.append("")
+    return "\n".join(out)

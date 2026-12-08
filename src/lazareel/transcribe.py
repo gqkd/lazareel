@@ -16,7 +16,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from .captions import Segment, parse_file
+from .captions import Segment, parse_file, parse_mmss
 from .texts import t
 
 log = logging.getLogger(__name__)
@@ -106,6 +106,28 @@ def from_subtitles(item_dir: Path, dl: dict[str, Any], lang: str) -> bool:
     segments = parse_file(item_dir / sub["file"])
     source = "subtitles_manual" if sub["kind"] == "manual" else "subtitles_auto"
     write_outputs(item_dir, [{"title": None, "segments": segments}], source, sub["lang"].removesuffix("-orig"), lang)
+    return True
+
+
+def from_gemini(item_dir: Path, dl: dict[str, Any], analysis: dict[str, Any], lang: str) -> bool:
+    """Write the transcript Gemini produced with the visual analysis. An empty list means no speech."""
+    segments = analysis.get("transcript")
+    if segments is None:
+        return False
+    sections = _sections_for(dl, lang)
+    for seg in segments:
+        part = int(seg.get("part") or 1)
+        start = parse_mmss(seg.get("start"))
+        text = " ".join((seg.get("text") or "").split())
+        if start is None or not text or not 1 <= part <= len(sections):
+            continue
+        end = parse_mmss(seg.get("end"))
+        off = sections[part - 1]["offset"]
+        sections[part - 1]["segments"].append(Segment(start + off, (end if end and end >= start else start) + off, text))
+    for section in sections:
+        section["segments"].sort(key=lambda s: s.start)
+    out = [{"title": s["title"], "segments": s["segments"]} for s in sections]
+    write_outputs(item_dir, out, "gemini", analysis.get("spoken_language") or None, lang)
     return True
 
 

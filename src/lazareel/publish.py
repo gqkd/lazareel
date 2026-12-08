@@ -25,7 +25,8 @@ MARK_DUPLICATE = "<!-- lazareel:duplicate -->"
 MARK_UNSUPPORTED = "<!-- lazareel:unsupported -->"
 MARK_FAILED = "<!-- lazareel:failed -->"
 
-PUBLISHED_FILES = ("transcript.md", "transcript.srt", "report.md")
+PUBLISHED_FILES = ("transcript.md", "transcript.srt", "analisi_video.md", "report.md")
+PUBLISHED_DIRS = ("frames",)
 
 
 def report_marker(run: int) -> str:
@@ -56,7 +57,9 @@ def cell(value: Any, maxlen: int = 100) -> str:
     return text.replace("<", "&lt;").replace(">", "&gt;")
 
 
-def build_meta(item: Item, dl: dict[str, Any], transcript: dict[str, Any] | None) -> dict[str, Any]:
+def build_meta(
+    item: Item, dl: dict[str, Any], transcript: dict[str, Any] | None, extra: dict[str, Any] | None = None
+) -> dict[str, Any]:
     upload = dl.get("upload_date")
     return {
         "url": dl["canonical_url"],
@@ -82,6 +85,7 @@ def build_meta(item: Item, dl: dict[str, Any], transcript: dict[str, Any] | None
             "language": (transcript or {}).get("language"),
         },
         "report": {"title": None, "verdict": None},
+        **(extra or {}),
     }
 
 
@@ -141,6 +145,19 @@ class Vault:
                 shutil.copyfile(src, dest / name)
             elif (dest / name).exists():
                 (dest / name).unlink()
+        for name in PUBLISHED_DIRS:
+            src_dir, dest_dir = item_dir / name, dest / name
+            wanted = {p.name for p in src_dir.glob("*.jpg")} if src_dir.is_dir() else set()
+            if dest_dir.is_dir():
+                for old in dest_dir.iterdir():
+                    if old.name not in wanted:
+                        old.unlink()
+            if wanted:
+                dest_dir.mkdir(exist_ok=True)
+                for fname in wanted:
+                    shutil.copyfile(src_dir / fname, dest_dir / fname)
+            elif dest_dir.is_dir():
+                dest_dir.rmdir()
 
     def write_index(self) -> None:
         metas = []
@@ -157,13 +174,13 @@ class Vault:
             self.git("commit", "--quiet", "-m", message)
         self.git("push", "--quiet", "origin", self.cfg.vault_branch)
 
-    def publish(self, item: Item, item_dir: Path, dl: dict[str, Any]) -> str:
+    def publish(self, item: Item, item_dir: Path, dl: dict[str, Any], extra: dict[str, Any] | None = None) -> str:
         transcript_path = item_dir / "transcript.json"
         transcript = json.loads(transcript_path.read_text()) if transcript_path.exists() else None
         folder = item.folder or folder_for(item.issue_created_at, dl.get("author_handle"), dl["video_id"])
         self.sync()
         existed = (self.dir / folder / "meta.json").exists()
-        self.write_item(folder, item_dir, build_meta(item, dl, transcript))
+        self.write_item(folder, item_dir, build_meta(item, dl, transcript, extra))
         self.write_index()
         self.commit_and_push([folder, "INDEX.md"], f"{'update' if existed else 'add'} {folder}")
         lang = self.cfg.report_language

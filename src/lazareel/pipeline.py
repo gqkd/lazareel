@@ -22,16 +22,19 @@ from .gh import GitHub, GhError
 from .publish import MARK_DUPLICATE, MARK_FAILED, MARK_UNSUPPORTED, Vault
 from .state import Item, State
 from .texts import t
-from .transcribe import Whisper, from_subtitles, needs_audio_transcript, write_no_audio
+from .transcribe import Whisper, from_gemini, from_subtitles, needs_audio_transcript, write_no_audio
+from .vision import analyze, extract_frames, render_markdown
 from .urls import VideoRef, find_first
 
 log = logging.getLogger(__name__)
 
-STEPS = ("download", "transcribe", "report", "publish")
+STEPS = ("download", "vision", "transcribe", "report", "publish")
 OPEN_LIMIT = 500
-LIGHT_STEPS = ("download", "report", "publish")
+LIGHT_STEPS = ("download", "vision", "report", "publish")
+SOFT_STEPS = ("vision",)  # after max attempts the item goes on without it instead of failing
 STEP_OUTPUTS = {
     "download": ("media", "info.json", "download.json"),
+    "vision": ("analysis.json", "analisi_video.md", "frames"),
     "transcribe": ("transcript.json", "transcript.md", "transcript.srt"),
     "report": ("report.md",),
     "publish": (),
@@ -149,7 +152,7 @@ class Pipeline:
 
         for step in STEPS:
             current = self.state.get_step(item.issue, step)
-            if current.status == "done":
+            if current.status in ("done", "skipped"):
                 continue
             if step == "transcribe" and current.status == "running":
                 return  # whisper is working on it right now
@@ -158,10 +161,14 @@ class Pipeline:
             try:
                 status = getattr(self, f"_step_{step}")(item)
             except Exception as exc:  # noqa: BLE001
+                if step in SOFT_STEPS:
+                    if self.soft_fail(item, step, exc):
+                        continue
+                    return
                 self.fail(item, step, exc)
                 return
             self.state.set_step(item.issue, step, status)
-            if status != "done":
+            if status not in ("done", "skipped"):
                 return
             item = self.state.get_item(item.issue)
         self.state.update_item(item.issue, status="done")
@@ -173,11 +180,39 @@ class Pipeline:
         log.info("issue #%s: downloaded %d file(s), %ss", item.issue, len(dl["media"]), dl["duration"])
         return "done"
 
+    def _step_vision(self, item: Item) -> str:
+        dl = self.load_download(item)
+        duration = dl.get("duration")
+        if duration is None or duration > self.cfg.vision_max_duration_s:
+            reason = "unknown_duration" if duration is None else "over_threshold"
+            self.state.set_step(item.issue, "vision", "running", data={"reason": reason})
+            log.info("issue #%s: no visual analysis (%s, %ss)", item.issue, reason, duration)
+            return "skipped"
+        item_dir = self.item_dir(item)
+        started = time.monotonic()
+        analysis, usage = analyze([item_dir / m["file"] for m in dl["media"]], dl.get("caption") or "", self.cfg)
+        usage["seconds"] = round(time.monotonic() - started, 1)
+        frames = extract_frames(item_dir, dl["media"], analysis.get("key_frames") or [], self.cfg.max_frames)
+        data = {"analysis": analysis, "usage": usage, "frames": frames}
+        (item_dir / "analysis.json").write_text(json.dumps(data, ensure_ascii=False, indent=1))
+        (item_dir / "analisi_video.md").write_text(render_markdown(data, len(dl["media"]), self.cfg.report_language))
+        self.state.set_step(item.issue, "vision", "running", data={"usage": usage, "frames": len(frames)})
+        log.info(
+            "issue #%s: Gemini %s tokens in %ss, %d entities, %d frames",
+            item.issue, usage.get("total_tokens"), usage["seconds"], len(analysis.get("entities") or []), len(frames),
+        )
+        return "done"
+
     def _step_transcribe(self, item: Item) -> str:
         dl = self.load_download(item)
         lang = self.cfg.report_language
         if from_subtitles(self.item_dir(item), dl, lang):
             return "done"
+        analysis_path = self.item_dir(item) / "analysis.json"
+        if analysis_path.exists():
+            analysis = json.loads(analysis_path.read_text())["analysis"]
+            if from_gemini(self.item_dir(item), dl, analysis, lang):
+                return "done"
         if not needs_audio_transcript(dl):
             write_no_audio(self.item_dir(item), dl, lang)
             return "done"
@@ -194,7 +229,15 @@ class Pipeline:
 
     def _step_publish(self, item: Item) -> str:
         dl = self.load_download(item)
-        folder = self.vault.publish(item, self.item_dir(item), dl)
+        vision_step = self.state.get_step(item.issue, "vision")
+        usage = vision_step.data.get("usage") or {}
+        vision = {
+            "status": vision_step.status,
+            "reason": vision_step.data.get("reason"),
+            "model": usage.get("model"),
+            "total_tokens": usage.get("total_tokens"),
+        }
+        folder = self.vault.publish(item, self.item_dir(item), dl, extra={"vision": vision})
         self.state.update_item(item.issue, folder=folder)
         self.event("published", item.issue)
         return "done"
@@ -208,6 +251,17 @@ class Pipeline:
         self.state.update_item(item.issue, status="duplicate", duplicate_of=original.issue)
         self.event("duplicate", item.issue, other=original.issue)
         log.info("issue #%s: duplicate of #%s, closed", item.issue, original.issue)
+
+    def soft_fail(self, item: Item, step: str, exc: Exception) -> bool:
+        """Count a failed attempt of an optional step. True once it is given up (marked skipped)."""
+        error = f"{type(exc).__name__}: {exc}"[:2000]
+        current = self.state.set_step(item.issue, step, "failed", error=error, add_attempt=True)
+        log.error("issue #%s: step %s failed (attempt %d): %s", item.issue, step, current.attempts, error)
+        if current.attempts < self.cfg.max_attempts:
+            return False
+        self.state.set_step(item.issue, step, "skipped", error=error, data={"reason": "error"})
+        self.event(f"{step}_skipped", item.issue)
+        return True
 
     def fail(self, item: Item, step: str, exc: Exception) -> None:
         error = f"{type(exc).__name__}: {exc}"[:2000]

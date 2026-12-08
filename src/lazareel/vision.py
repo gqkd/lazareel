@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -89,8 +90,24 @@ SCHEMA: dict[str, Any] = {
 UPLOAD_PREFIX = "lazareel-"
 
 
+REQUEST_TIMEOUT_MS = 600_000  # a hung request must not stall the collect lock
+TRANSIENT_CODES = (408, 429, 500, 502, 503, 504)
+
+
 class VisionError(RuntimeError):
-    pass
+    """transient=True: worth retrying later, and the item may fall back to whisper.
+    retry_after: seconds until a quota resets; the item waits instead of spending attempts."""
+
+    def __init__(self, message: str, transient: bool = False, retry_after: float | None = None):
+        super().__init__(message)
+        self.transient = transient
+        self.retry_after = retry_after
+
+
+def retry_after_seconds(details: Any) -> float | None:
+    """RetryInfo.retryDelay (e.g. '48083s') from a Gemini error body."""
+    match = re.search(r"'retryDelay': '(\d+(?:\.\d+)?)s'", str(details))
+    return float(match.group(1)) if match else None
 
 
 def _delete(client: Any, name: str) -> bool:
@@ -136,7 +153,7 @@ def analyze(videos: list[Path], caption: str, cfg: Config) -> tuple[dict[str, An
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         raise VisionError("GEMINI_API_KEY is not set (.env)")
-    client = genai.Client(api_key=key)
+    client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS))
     cleanup_leftovers(client)
     uploaded = []
     try:
@@ -147,7 +164,7 @@ def analyze(videos: list[Path], caption: str, cfg: Config) -> tuple[dict[str, An
         for i, f in enumerate(uploaded):
             while f.state is None or f.state.name == "PROCESSING":
                 if time.monotonic() > deadline:
-                    raise VisionError("Gemini file processing timed out")
+                    raise VisionError("Gemini file processing timed out", transient=True)
                 time.sleep(3)
                 f = client.files.get(name=f.name)
             if f.state.name != "ACTIVE":
@@ -167,24 +184,32 @@ def analyze(videos: list[Path], caption: str, cfg: Config) -> tuple[dict[str, An
             temperature=0.2,
         )
         response = None
-        for attempt in range(3):
+        for attempt in range(2):  # every request, failed ones included, counts toward the daily quota
             try:
                 response = client.models.generate_content(model=cfg.gemini_model, contents=parts, config=config)
                 break
             except errors.APIError as exc:
-                if getattr(exc, "code", None) in (429, 500, 503) and attempt < 2:
-                    wait = 30 * (attempt + 1)
-                    log.warning("Gemini %s, retrying in %ss", exc.code, wait)
+                code = getattr(exc, "code", None)
+                wait_quota = retry_after_seconds(getattr(exc, "details", None)) if code == 429 else None
+                if wait_quota and wait_quota > 120:
+                    raise VisionError(
+                        f"Gemini quota exhausted, it resets in {wait_quota / 3600:.1f}h", transient=True,
+                        retry_after=wait_quota,
+                    ) from exc
+                transient = code in TRANSIENT_CODES
+                if transient and attempt == 0:
+                    wait = int(wait_quota or 60)
+                    log.warning("Gemini %s, retrying in %ss", code, wait)
                     time.sleep(wait)
                     continue
-                raise VisionError(f"Gemini error: {exc}") from exc
+                raise VisionError(f"Gemini error: {exc}", transient=transient) from exc
         text = response.text if response else None
         if not text:
-            raise VisionError("Gemini returned an empty answer")
+            raise VisionError("Gemini returned an empty answer", transient=True)
         try:
             analysis = json.loads(text)
         except json.JSONDecodeError as exc:
-            raise VisionError(f"Gemini answer is not valid JSON: {exc}") from exc
+            raise VisionError(f"Gemini answer is not valid JSON: {exc}", transient=True) from exc
         um = response.usage_metadata
         usage = {
             "model": cfg.gemini_model,
@@ -194,6 +219,16 @@ def analyze(videos: list[Path], caption: str, cfg: Config) -> tuple[dict[str, An
             "total_tokens": getattr(um, "total_token_count", None),
         }
         return analysis, usage
+    except VisionError:
+        raise
+    except errors.APIError as exc:
+        raise VisionError(f"Gemini error: {exc}", transient=getattr(exc, "code", None) in TRANSIENT_CODES) from exc
+    except (OSError, TimeoutError) as exc:  # network: connection reset, SSL EOF, timeouts
+        raise VisionError(f"network error talking to Gemini: {exc}", transient=True) from exc
+    except Exception as exc:  # noqa: BLE001  httpx errors are not OSError subclasses
+        name = type(exc).__name__
+        transient = any(k in name for k in ("Timeout", "Connect", "Network", "Protocol", "RemoteProtocol"))
+        raise VisionError(f"{name}: {exc}", transient=transient) from exc
     finally:
         for f in uploaded:
             _delete(client, f.name)
@@ -218,7 +253,8 @@ def extract_frames(
             continue
         m = media[part - 1]
         duration = m.get("duration") or 0
-        at = min(at, max(duration - 0.1, 0))
+        # Gemini truncates to whole seconds; the middle of that second is where the content is most often on screen
+        at = min(at + 0.5, max(duration - 0.1, 0))
         if (part, int(at)) in seen:
             continue
         seen.add((part, int(at)))

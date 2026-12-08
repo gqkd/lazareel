@@ -59,3 +59,18 @@ def test_render_markdown_keeps_untrusted_text_fenced():
     assert "a \\| b" in md
     assert "![frame 1](frames/00m01s.jpg)" in md
     assert "| repo | owner/name |" in md
+
+
+def test_vision_error_transient_flag():
+    from lazareel.vision import VisionError
+
+    assert VisionError("x", transient=True).transient
+    assert not VisionError("missing key").transient
+
+
+def test_retry_after_from_quota_error_body():
+    from lazareel.vision import retry_after_seconds
+
+    body = {"error": {"code": 429, "details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "48083s"}]}}
+    assert retry_after_seconds(body) == 48083
+    assert retry_after_seconds({"error": {"code": 503}}) is None

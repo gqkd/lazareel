@@ -95,6 +95,9 @@ def cmd_status(cfg: Config, args: argparse.Namespace) -> int:
         for err in errors:
             print(f"{'':>7}! {err[:160]}")
     print(f"\nwhisper queue: {waiting} item(s); scheduled at: {', '.join(cfg.schedule_transcribe) or 'never'}")
+    paused = float(state.get_setting("gemini_not_before") or 0)
+    if paused > time.time():
+        print(f"Gemini quota exhausted: video analysis paused until {time.strftime('%Y-%m-%d %H:%M', time.localtime(paused))}")
     events = state.recent_events(limit=args.events)
     if events:
         print("\nrecent events:")

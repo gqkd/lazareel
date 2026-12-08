@@ -23,7 +23,7 @@ from .publish import MARK_DUPLICATE, MARK_FAILED, MARK_UNSUPPORTED, Vault
 from .state import Item, State
 from .texts import t
 from .transcribe import Whisper, from_gemini, from_subtitles, needs_audio_transcript, write_no_audio
-from .vision import analyze, extract_frames, render_markdown
+from .vision import VisionError, analyze, extract_frames, render_markdown
 from .urls import VideoRef, find_first
 
 log = logging.getLogger(__name__)
@@ -31,6 +31,7 @@ log = logging.getLogger(__name__)
 STEPS = ("download", "vision", "transcribe", "report", "publish")
 OPEN_LIMIT = 500
 LIGHT_STEPS = ("download", "vision", "report", "publish")
+GEMINI_PAUSE_KEY = "gemini_not_before"  # settings key: epoch seconds until the Gemini quota resets
 SOFT_STEPS = ("vision",)  # after max attempts the item goes on without it instead of failing
 STEP_OUTPUTS = {
     "download": ("media", "info.json", "download.json"),
@@ -161,7 +162,7 @@ class Pipeline:
             try:
                 status = getattr(self, f"_step_{step}")(item)
             except Exception as exc:  # noqa: BLE001
-                if step in SOFT_STEPS:
+                if step in SOFT_STEPS and self.can_fall_back(item, exc):
                     if self.soft_fail(item, step, exc):
                         continue
                     return
@@ -188,9 +189,21 @@ class Pipeline:
             self.state.set_step(item.issue, "vision", "running", data={"reason": reason})
             log.info("issue #%s: no visual analysis (%s, %ss)", item.issue, reason, duration)
             return "skipped"
+        not_before = float(self.state.get_setting(GEMINI_PAUSE_KEY) or 0)
+        if time.time() < not_before:
+            return "waiting"  # quota exhausted earlier: wait for the reset, spend no attempt
         item_dir = self.item_dir(item)
         started = time.monotonic()
-        analysis, usage = analyze([item_dir / m["file"] for m in dl["media"]], dl.get("caption") or "", self.cfg)
+        try:
+            analysis, usage = analyze([item_dir / m["file"] for m in dl["media"]], dl.get("caption") or "", self.cfg)
+        except VisionError as exc:
+            if not exc.retry_after:
+                raise
+            until = time.time() + exc.retry_after
+            self.state.set_setting(GEMINI_PAUSE_KEY, str(until))
+            self.event("vision_quota", time=time.strftime("%H:%M", time.localtime(until)))
+            log.warning("Gemini quota exhausted until %s", time.strftime("%Y-%m-%d %H:%M", time.localtime(until)))
+            return "waiting"
         usage["seconds"] = round(time.monotonic() - started, 1)
         frames = extract_frames(item_dir, dl["media"], analysis.get("key_frames") or [], self.cfg.max_frames)
         data = {"analysis": analysis, "usage": usage, "frames": frames}
@@ -251,6 +264,16 @@ class Pipeline:
         self.state.update_item(item.issue, status="duplicate", duplicate_of=original.issue)
         self.event("duplicate", item.issue, other=original.issue)
         log.info("issue #%s: duplicate of #%s, closed", item.issue, original.issue)
+
+    def can_fall_back(self, item: Item, exc: Exception) -> bool:
+        """Going on without vision makes sense only for a temporary error and when whisper has audio to work on.
+        A permanent error (bad key, bad model, rejected file) or a silent video takes the normal failure path."""
+        if not getattr(exc, "transient", False):
+            return False
+        try:
+            return needs_audio_transcript(self.load_download(item))
+        except (OSError, ValueError):
+            return False
 
     def soft_fail(self, item: Item, step: str, exc: Exception) -> bool:
         """Count a failed attempt of an optional step. True once it is given up (marked skipped)."""

@@ -88,6 +88,7 @@ SCHEMA: dict[str, Any] = {
 
 
 UPLOAD_PREFIX = "lazareel-"
+FRAME_DELAY_S = 1.0
 
 
 REQUEST_TIMEOUT_MS = 600_000  # a hung request must not stall the collect lock
@@ -153,7 +154,8 @@ def analyze(videos: list[Path], caption: str, cfg: Config) -> tuple[dict[str, An
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         raise VisionError("GEMINI_API_KEY is not set (.env)")
-    client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS))
+    http = types.HttpOptions(timeout=REQUEST_TIMEOUT_MS, retry_options=types.HttpRetryOptions(attempts=1))
+    client = genai.Client(api_key=key, http_options=http)  # retries are ours: each one costs daily quota
     cleanup_leftovers(client)
     uploaded = []
     try:
@@ -253,8 +255,9 @@ def extract_frames(
             continue
         m = media[part - 1]
         duration = m.get("duration") or 0
-        # Gemini truncates to whole seconds; the middle of that second is where the content is most often on screen
-        at = min(at + 0.5, max(duration - 0.1, 0))
+        # Gemini's timestamps are whole seconds and run up to ~1s early: content named at 00:08 may appear
+        # at 8.5-9.0s. One second later lands inside anything that stays on screen for a couple of seconds.
+        at = min(at + FRAME_DELAY_S, max(duration - 0.1, 0))
         if (part, int(at)) in seen:
             continue
         seen.add((part, int(at)))

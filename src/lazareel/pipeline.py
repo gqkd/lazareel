@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 STEPS = ("download", "vision", "transcribe", "report", "publish")
 OPEN_LIMIT = 500
 LIGHT_STEPS = ("download", "vision", "report", "publish")
-GEMINI_PAUSE_KEY = "gemini_not_before"  # settings key: epoch seconds until the Gemini quota resets
+GEMINI_PAUSE_KEY = "gemini_pause"  # settings key: {"model", "until"} while that model's quota is exhausted
 SOFT_STEPS = ("vision",)  # after max attempts the item goes on without it instead of failing
 STEP_OUTPUTS = {
     "download": ("media", "info.json", "download.json"),
@@ -40,6 +40,16 @@ STEP_OUTPUTS = {
     "report": ("report.md",),
     "publish": (),
 }
+
+
+def gemini_paused_until(state: State, model: str) -> float:
+    """Epoch seconds until which Gemini is paused for this model (0 if not paused). A pause set for a
+    different model (or before a switch to the paid tier with a new model) does not apply."""
+    try:
+        pause = json.loads(state.get_setting(GEMINI_PAUSE_KEY) or "{}")
+    except json.JSONDecodeError:
+        return 0.0
+    return float(pause.get("until") or 0) if pause.get("model") == model else 0.0
 
 
 class Pipeline:
@@ -189,8 +199,7 @@ class Pipeline:
             self.state.set_step(item.issue, "vision", "running", data={"reason": reason})
             log.info("issue #%s: no visual analysis (%s, %ss)", item.issue, reason, duration)
             return "skipped"
-        not_before = float(self.state.get_setting(GEMINI_PAUSE_KEY) or 0)
-        if time.time() < not_before:
+        if gemini_paused_until(self.state, self.cfg.gemini_model) > time.time():
             return "waiting"  # quota exhausted earlier: wait for the reset, spend no attempt
         item_dir = self.item_dir(item)
         started = time.monotonic()
@@ -200,7 +209,7 @@ class Pipeline:
             if not exc.retry_after:
                 raise
             until = time.time() + exc.retry_after
-            self.state.set_setting(GEMINI_PAUSE_KEY, str(until))
+            self.state.set_setting(GEMINI_PAUSE_KEY, json.dumps({"model": self.cfg.gemini_model, "until": until}))
             self.event("vision_quota", time=time.strftime("%H:%M", time.localtime(until)))
             log.warning("Gemini quota exhausted until %s", time.strftime("%Y-%m-%d %H:%M", time.localtime(until)))
             return "waiting"

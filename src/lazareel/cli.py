@@ -14,7 +14,7 @@ from . import cron
 from .config import Config, load_config
 from .gh import GitHub
 from .locks import try_lock
-from .pipeline import STEPS, Pipeline
+from .pipeline import GEMINI_PAUSE_KEY, STEPS, Pipeline, gemini_paused_until
 from .state import State
 
 log = logging.getLogger("lazareel")
@@ -95,7 +95,7 @@ def cmd_status(cfg: Config, args: argparse.Namespace) -> int:
         for err in errors:
             print(f"{'':>7}! {err[:160]}")
     print(f"\nwhisper queue: {waiting} item(s); scheduled at: {', '.join(cfg.schedule_transcribe) or 'never'}")
-    paused = float(state.get_setting("gemini_not_before") or 0)
+    paused = gemini_paused_until(state, cfg.gemini_model)
     if paused > time.time():
         print(f"Gemini quota exhausted: video analysis paused until {time.strftime('%Y-%m-%d %H:%M', time.localtime(paused))}")
     events = state.recent_events(limit=args.events)
@@ -142,6 +142,12 @@ def cmd_reprocess(cfg: Config, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_resume_gemini(cfg: Config, args: argparse.Namespace) -> int:
+    State(cfg.db_path).set_setting(GEMINI_PAUSE_KEY, "{}")
+    print("Gemini pause cleared: video analysis will be tried again at the next run")
+    return 0
+
+
 def cmd_setup(cfg: Config, args: argparse.Namespace) -> int:
     for path in (cfg.data_dir, cfg.items_dir, cfg.logs_dir, cfg.locks_dir):
         path.mkdir(parents=True, exist_ok=True)
@@ -182,6 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     p_re.add_argument("issue", type=int)
     p_re.add_argument("--from", dest="from_step", choices=STEPS, default=STEPS[0])
     p_re.add_argument("--now", action="store_true", help="run collect right away")
+    sub.add_parser("resume-gemini", help="clear the Gemini quota pause (e.g. after switching to the paid tier)")
     sub.add_parser("setup", help="create data dirs, labels and the vault clone")
     p_cron = sub.add_parser("cron", help="show or install the managed crontab block")
     p_cron.add_argument("action", choices=["show", "install"])
@@ -195,6 +202,7 @@ def main(argv: list[str] | None = None) -> int:
         "status": cmd_status,
         "retry": cmd_retry,
         "reprocess": cmd_reprocess,
+        "resume-gemini": cmd_resume_gemini,
         "setup": cmd_setup,
         "cron": cmd_cron,
     }[args.command]

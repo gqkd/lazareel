@@ -9,6 +9,7 @@ requires-python = ">=3.12"
 dependencies = [
     "av<19",
     "faster-whisper>=1.2.1",
+    "google-genai>=3.8.0",
     "python-dotenv>=1.2.4",
     "pyyaml>=6.0.4",
     "yt-dlp[curl-cffi,default,deno]>=2026.12.6",

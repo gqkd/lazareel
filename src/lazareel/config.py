@@ -41,7 +41,8 @@ DEFAULTS: dict[str, Any] = {
     },
     "vision": {
         "max_duration_s": 300,
-        "gemini_model": "gemini-4-hydrogen",
+        # tried in order: the next one when a model is out of quota or overloaded (each has its own free quota)
+        "gemini_models": ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-4-hydrogen"],
         "max_frames": 6,
     },
     "report": {
@@ -83,7 +84,7 @@ class Config:
     whisper_compute_type: str
     whisper_threads: int
     vision_max_duration_s: int
-    gemini_model: str
+    gemini_models: tuple[str, ...]
     max_frames: int
     report_language: str
     report_model: str | None
@@ -120,6 +121,20 @@ def _merge(base: dict, override: dict) -> dict:
         else:
             out[key] = value
     return out
+
+
+def _gemini_models(vision: dict) -> tuple[str, ...]:
+    """vision.gemini_models (list); a config that still has the old single vision.gemini_model keeps working."""
+    if "gemini_model" in vision and vision["gemini_models"] == DEFAULTS["vision"]["gemini_models"]:
+        models = [vision["gemini_model"]]
+    else:
+        models = vision["gemini_models"]
+    if isinstance(models, str):
+        models = [models]
+    models = tuple(str(m).strip() for m in models or () if str(m).strip())
+    if not models:
+        raise SystemExit("config: vision.gemini_models must list at least one model")
+    return models
 
 
 def _path(value: str | None) -> Path | None:
@@ -171,7 +186,7 @@ def load_config(path: Path | None = None) -> Config:
         whisper_compute_type=c["transcription"]["compute_type"],
         whisper_threads=int(c["transcription"]["cpu_threads"]),
         vision_max_duration_s=int(c["vision"]["max_duration_s"]),
-        gemini_model=c["vision"]["gemini_model"],
+        gemini_models=_gemini_models(c["vision"]),
         max_frames=int(c["vision"]["max_frames"]),
         report_language=c["report"]["language"],
         report_model=c["report"]["model"],

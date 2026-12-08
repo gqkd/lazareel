@@ -14,7 +14,7 @@ from . import cron
 from .config import Config, load_config
 from .gh import GitHub
 from .locks import try_lock
-from .pipeline import GEMINI_PAUSE_KEY, STEPS, Pipeline, gemini_paused_until
+from .pipeline import GEMINI_PAUSE_KEY, STEPS, Pipeline, gemini_pauses
 from .state import State
 
 log = logging.getLogger("lazareel")
@@ -95,9 +95,10 @@ def cmd_status(cfg: Config, args: argparse.Namespace) -> int:
         for err in errors:
             print(f"{'':>7}! {err[:160]}")
     print(f"\nwhisper queue: {waiting} item(s); scheduled at: {', '.join(cfg.schedule_transcribe) or 'never'}")
-    paused = gemini_paused_until(state, cfg.gemini_model)
-    if paused > time.time():
-        print(f"Gemini quota exhausted: video analysis paused until {time.strftime('%Y-%m-%d %H:%M', time.localtime(paused))}")
+    pauses = gemini_pauses(state)
+    chain = " > ".join(f"{m} (paused until {time.strftime('%Y-%m-%d %H:%M', time.localtime(pauses[m]))})"
+                       if m in pauses else m for m in cfg.gemini_models)
+    print(f"Gemini models, in order: {chain}")
     events = state.recent_events(limit=args.events)
     if events:
         print("\nrecent events:")
@@ -144,7 +145,7 @@ def cmd_reprocess(cfg: Config, args: argparse.Namespace) -> int:
 
 def cmd_resume_gemini(cfg: Config, args: argparse.Namespace) -> int:
     State(cfg.db_path).set_setting(GEMINI_PAUSE_KEY, "{}")
-    print("Gemini pause cleared: video analysis will be tried again at the next run")
+    print("Gemini pauses cleared: every model will be tried again at the next run")
     return 0
 
 
@@ -188,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     p_re.add_argument("issue", type=int)
     p_re.add_argument("--from", dest="from_step", choices=STEPS, default=STEPS[0])
     p_re.add_argument("--now", action="store_true", help="run collect right away")
-    sub.add_parser("resume-gemini", help="clear the Gemini quota pause (e.g. after switching to the paid tier)")
+    sub.add_parser("resume-gemini", help="clear the Gemini quota pauses of every model (e.g. after switching to the paid tier)")
     sub.add_parser("setup", help="create data dirs, labels and the vault clone")
     p_cron = sub.add_parser("cron", help="show or install the managed crontab block")
     p_cron.add_argument("action", choices=["show", "install"])

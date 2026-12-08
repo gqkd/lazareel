@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import lazareel.pipeline as pipeline_mod
-from lazareel.pipeline import GEMINI_PAUSE_KEY, Pipeline, gemini_paused_until
+from lazareel.pipeline import GEMINI_PAUSE_KEY, Pipeline, gemini_pauses, gemini_paused_until
 from lazareel.state import State
 from lazareel.vision import VisionError
 
@@ -24,7 +24,7 @@ class FakeGitHub:
 def make(tmp_path, has_audio=True):
     cfg = SimpleNamespace(
         items_dir=tmp_path / "items", vault_dir=tmp_path / "vault", max_attempts=3, report_language="it",
-        vision_max_duration_s=300, gemini_model="model-a", max_frames=6, failed_label="failed",
+        vision_max_duration_s=300, gemini_models=("model-a", "model-b"), max_frames=6, failed_label="failed",
     )
     state = State(tmp_path / "s.db")
     item = state.add_item(issue=1, issue_url="u", issue_created_at="2026-01-01T00:00:00Z", label="altro",
@@ -71,21 +71,76 @@ def test_transient_error_on_silent_video_does_not_publish_empty(tmp_path, monkey
     assert state.get_item(1).status == "failed"
 
 
-def test_quota_pause_waits_without_attempts_and_is_per_model(tmp_path, monkeypatch):
+def test_transient_error_counts_one_attempt_per_run(tmp_path, monkeypatch):
+    pipe, state, gh = make(tmp_path)
+    monkeypatch.setattr(pipeline_mod, "analyze", lambda *a, **k: (_ for _ in ()).throw(VisionError("503", transient=True)))
+    pipe.advance(state.get_item(1))
+    step = state.get_step(1, "vision")
+    assert step.status == "failed" and step.attempts == 1
+
+
+def test_quota_on_every_model_waits_without_attempts(tmp_path, monkeypatch):
     pipe, state, gh = make(tmp_path)
     calls = []
 
-    def quota(*a, **k):
-        calls.append(1)
-        raise VisionError("quota", transient=True, retry_after=3600)
+    def quota(videos, caption, cfg, models, on_quota):
+        calls.append(list(models))
+        for model in models:
+            on_quota(model, 3600)
+        raise VisionError("quota everywhere", transient=True, retry_after=3600)
 
     monkeypatch.setattr(pipeline_mod, "analyze", quota)
     pipe.advance(state.get_item(1))
     pipe.advance(state.get_item(1))
-    assert len(calls) == 1  # second run does not call Gemini
+    assert calls == [["model-a", "model-b"]]  # second run: every model paused, Gemini not called
     step = state.get_step(1, "vision")
     assert step.status == "waiting" and step.attempts == 0
     assert gemini_paused_until(state, "model-a") > time.time()
-    assert gemini_paused_until(state, "model-b") == 0
+    assert gemini_paused_until(state, "model-b") > time.time()
+    assert [e["kind"] for e in state.recent_events()].count("vision_quota") == 2
     state.set_setting(GEMINI_PAUSE_KEY, "{}")
-    assert gemini_paused_until(state, "model-a") == 0
+    assert gemini_pauses(state) == {}
+
+
+def _ok_analysis(models_seen):
+    def fake(videos, caption, cfg, models, on_quota):
+        models_seen.append(list(models))
+        analysis = {"summary": "s", "spoken_language": "", "transcript": [], "on_screen": [], "entities": [],
+                    "key_frames": []}
+        return analysis, {"model": models[0], "total_tokens": 1}
+    return fake
+
+
+def test_paused_model_is_skipped(tmp_path, monkeypatch):
+    pipe, state, gh = make(tmp_path)
+    seen = []
+    monkeypatch.setattr(pipeline_mod, "analyze", _ok_analysis(seen))
+    pipe.pause_model("model-a", 3600)
+    assert pipe._step_vision(state.get_item(1)) == "done"
+    assert seen == [["model-b"]]
+    saved = json.loads((tmp_path / "items" / state.get_item(1).key / "analysis.json").read_text())
+    assert saved["usage"]["model"] == "model-b"
+
+
+def test_pause_of_one_model_survives_a_pause_of_another(tmp_path):
+    pipe, state, gh = make(tmp_path)
+    pipe.pause_model("model-a", 3600)
+    pipe.pause_model("model-b", 7200)
+    assert set(gemini_pauses(state)) == {"model-a", "model-b"}
+
+
+def test_pause_written_before_the_chain_is_still_read(tmp_path, monkeypatch):
+    pipe, state, gh = make(tmp_path)
+    state.set_setting(GEMINI_PAUSE_KEY, json.dumps({"model": "model-a", "until": time.time() + 3600}))
+    assert gemini_paused_until(state, "model-a") > time.time()
+    assert gemini_paused_until(state, "model-b") == 0
+    seen = []
+    monkeypatch.setattr(pipeline_mod, "analyze", _ok_analysis(seen))
+    assert pipe._step_vision(state.get_item(1)) == "done"
+    assert seen == [["model-b"]]
+
+
+def test_expired_pause_is_dropped(tmp_path):
+    pipe, state, gh = make(tmp_path)
+    state.set_setting(GEMINI_PAUSE_KEY, json.dumps({"model-a": time.time() - 1, "model-b": "garbage"}))
+    assert gemini_pauses(state) == {}

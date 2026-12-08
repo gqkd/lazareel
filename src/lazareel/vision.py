@@ -1,7 +1,9 @@
 """Visual analysis with Gemini for videos up to the configured duration.
 
 One request per item: every video part (one, or all the elements of a carousel)
-is uploaded with the Files API, analysed together, then deleted. The answer is
+is uploaded with the Files API, analysed together, then deleted. The models of
+vision.gemini_models are tried in order on the same upload when one is out of
+quota or overloaded. The answer is
 JSON (schema below) with the transcript, an on-screen timeline, the entities
 shown or mentioned and the timestamps of the key frames.
 """
@@ -15,7 +17,7 @@ import re
 import subprocess
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Sequence, TypeVar
 
 from .captions import parse_mmss as parse_ts
 from .config import Config
@@ -23,6 +25,7 @@ from .publish import cell
 from .texts import t
 
 log = logging.getLogger(__name__)
+T = TypeVar("T")
 
 PROMPTS_DIR = Path(__file__).resolve().parents[2] / "prompts"
 LANGUAGE_NAMES = {"it": "Italian", "en": "English"}
@@ -97,12 +100,18 @@ TRANSIENT_CODES = (408, 429, 500, 502, 503, 504)
 
 class VisionError(RuntimeError):
     """transient=True: worth retrying later, and the item may fall back to whisper.
-    retry_after: seconds until a quota resets; the item waits instead of spending attempts."""
+    retry_after: seconds until a quota resets; the item waits instead of spending attempts.
+    next_model=True: the failure belongs to the model (quota, overload, unusable answer, unknown model), so
+    the next model of vision.gemini_models is worth a try with the same upload. Network errors, timeouts,
+    a bad key or a rejected file end the pass instead: another model would not fix them."""
 
-    def __init__(self, message: str, transient: bool = False, retry_after: float | None = None):
+    def __init__(
+        self, message: str, transient: bool = False, retry_after: float | None = None, next_model: bool = False
+    ):
         super().__init__(message)
         self.transient = transient
         self.retry_after = retry_after
+        self.next_model = next_model
 
 
 def retry_after_seconds(details: Any) -> float | None:
@@ -146,14 +155,101 @@ def build_prompt(caption: str, cfg: Config) -> str:
     )
 
 
-def analyze(videos: list[Path], caption: str, cfg: Config) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Return (analysis, usage). Uploaded files are always deleted."""
+def run_chain(
+    models: Sequence[str],
+    attempt: Callable[[str, bool], T],
+    on_quota: Callable[[str, float], None] | None = None,
+) -> tuple[T, list[tuple[str, str]]]:
+    """Try the models in order with attempt(model, last). A failure that belongs to the model moves on to the
+    next one; a quota hit is reported through on_quota even when a later model answers. Returns the first
+    answer and the (model, error) pairs skipped before it."""
+    skipped: list[tuple[str, str]] = []
+    failures: list[VisionError] = []
+    for i, model in enumerate(models):
+        last = i == len(models) - 1
+        try:
+            return attempt(model, last), skipped
+        except VisionError as exc:
+            if not exc.next_model:
+                raise
+            if exc.retry_after and on_quota:
+                on_quota(model, exc.retry_after)
+            log.warning("Gemini %s failed: %s%s", model, exc, "" if last else "; trying the next model")
+            skipped.append((model, str(exc)[:300]))
+            failures.append(exc)
+    if not failures:
+        raise VisionError("no Gemini model to try (vision.gemini_models)")
+    summary = " | ".join(str(e)[:300] for e in failures)
+    if all(e.retry_after for e in failures):
+        wait = min(e.retry_after or 0 for e in failures)
+        raise VisionError(f"quota exhausted on every model: {summary}", transient=True, retry_after=wait)
+    raise VisionError(summary, transient=any(e.transient for e in failures))
+
+
+def _generate(client: Any, model: str, parts: list[Any], retry: bool) -> tuple[dict[str, Any], dict[str, Any]]:
+    """One model, one request (two with retry=True: the last model of the chain waits and tries again once)."""
+    from google.genai import errors, types
+
+    config = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        response_json_schema=SCHEMA,
+        temperature=0.2,
+    )
+    response = None
+    for attempt in range(2 if retry else 1):  # every request, failed ones included, counts toward the daily quota
+        try:
+            response = client.models.generate_content(model=model, contents=parts, config=config)
+            break
+        except errors.APIError as exc:
+            code = getattr(exc, "code", None)
+            wait_quota = retry_after_seconds(getattr(exc, "details", None)) if code == 429 else None
+            if wait_quota and wait_quota > 120:
+                raise VisionError(
+                    f"{model}: quota exhausted, it resets in {wait_quota / 3600:.1f}h", transient=True,
+                    retry_after=wait_quota, next_model=True,
+                ) from exc
+            transient = code in TRANSIENT_CODES
+            if transient and retry and attempt == 0:
+                wait = int(wait_quota or 60)
+                log.warning("Gemini %s: %s, retrying in %ss", model, code, wait)
+                time.sleep(wait)
+                continue
+            # 404: the model is unknown or retired, the next one may still work
+            raise VisionError(f"{model}: {exc}", transient=transient, next_model=transient or code == 404) from exc
+    text = response.text if response else None
+    if not text:
+        raise VisionError(f"{model} returned an empty answer", transient=True, next_model=True)
+    try:
+        analysis = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise VisionError(f"{model} answer is not valid JSON: {exc}", transient=True, next_model=True) from exc
+    um = response.usage_metadata
+    usage = {
+        "model": model,
+        "prompt_tokens": getattr(um, "prompt_token_count", None),
+        "output_tokens": getattr(um, "candidates_token_count", None),
+        "thinking_tokens": getattr(um, "thoughts_token_count", None),
+        "total_tokens": getattr(um, "total_token_count", None),
+    }
+    return analysis, usage
+
+
+def analyze(
+    videos: list[Path],
+    caption: str,
+    cfg: Config,
+    models: Sequence[str] | None = None,
+    on_quota: Callable[[str, float], None] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return (analysis, usage). The videos are uploaded once and offered to the models in order (default
+    cfg.gemini_models); usage["model"] is the one that answered. Uploaded files are always deleted."""
     from google import genai
     from google.genai import errors, types
 
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         raise VisionError("GEMINI_API_KEY is not set (.env)")
+    models = list(models or cfg.gemini_models)
     http = types.HttpOptions(timeout=REQUEST_TIMEOUT_MS, retry_options=types.HttpRetryOptions(attempts=1))
     client = genai.Client(api_key=key, http_options=http)  # retries are ours: each one costs daily quota
     cleanup_leftovers(client)
@@ -180,46 +276,11 @@ def analyze(videos: list[Path], caption: str, cfg: Config) -> tuple[dict[str, An
             parts.append(types.Part.from_uri(file_uri=f.uri, mime_type=f.mime_type))
         parts.append(build_prompt(caption, cfg))
 
-        config = types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_json_schema=SCHEMA,
-            temperature=0.2,
+        (analysis, usage), skipped = run_chain(
+            models, lambda model, last: _generate(client, model, parts, retry=last), on_quota
         )
-        response = None
-        for attempt in range(2):  # every request, failed ones included, counts toward the daily quota
-            try:
-                response = client.models.generate_content(model=cfg.gemini_model, contents=parts, config=config)
-                break
-            except errors.APIError as exc:
-                code = getattr(exc, "code", None)
-                wait_quota = retry_after_seconds(getattr(exc, "details", None)) if code == 429 else None
-                if wait_quota and wait_quota > 120:
-                    raise VisionError(
-                        f"Gemini quota exhausted, it resets in {wait_quota / 3600:.1f}h", transient=True,
-                        retry_after=wait_quota,
-                    ) from exc
-                transient = code in TRANSIENT_CODES
-                if transient and attempt == 0:
-                    wait = int(wait_quota or 60)
-                    log.warning("Gemini %s, retrying in %ss", code, wait)
-                    time.sleep(wait)
-                    continue
-                raise VisionError(f"Gemini error: {exc}", transient=transient) from exc
-        text = response.text if response else None
-        if not text:
-            raise VisionError("Gemini returned an empty answer", transient=True)
-        try:
-            analysis = json.loads(text)
-        except json.JSONDecodeError as exc:
-            raise VisionError(f"Gemini answer is not valid JSON: {exc}", transient=True) from exc
-        um = response.usage_metadata
-        usage = {
-            "model": cfg.gemini_model,
-            "prompt_tokens": getattr(um, "prompt_token_count", None),
-            "output_tokens": getattr(um, "candidates_token_count", None),
-            "thinking_tokens": getattr(um, "thoughts_token_count", None),
-            "total_tokens": getattr(um, "total_token_count", None),
-        }
+        if skipped:
+            usage["skipped_models"] = [{"model": m, "error": e} for m, e in skipped]
         return analysis, usage
     except VisionError:
         raise

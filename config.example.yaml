@@ -37,7 +37,10 @@ transcription:
 
 vision:
   max_duration_s: 300                # Gemini visual analysis only up to this duration
-  gemini_model: gemini-4-hydrogen
+  gemini_models:                     # tried in order: the next one on quota exhausted or overload
+    - gemini-3.5-flash-lite
+    - gemini-3.8-flash
+    - gemini-4-hydrogen
   max_frames: 6
 
 report:

@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 STEPS = ("download", "vision", "transcribe", "report", "publish")
 OPEN_LIMIT = 500
 LIGHT_STEPS = ("download", "vision", "report", "publish")
-GEMINI_PAUSE_KEY = "gemini_pause"  # settings key: {"model", "until"} while that model's quota is exhausted
+GEMINI_PAUSE_KEY = "gemini_pause"  # settings key: {model: until} for the models whose quota is exhausted
 SOFT_STEPS = ("vision",)  # after max attempts the item goes on without it instead of failing
 STEP_OUTPUTS = {
     "download": ("media", "info.json", "download.json"),
@@ -42,14 +42,38 @@ STEP_OUTPUTS = {
 }
 
 
-def gemini_paused_until(state: State, model: str) -> float:
-    """Epoch seconds until which Gemini is paused for this model (0 if not paused). A pause set for a
-    different model (or before a switch to the paid tier with a new model) does not apply."""
+def gemini_pauses(state: State) -> dict[str, float]:
+    """Models whose daily quota is exhausted, with the epoch seconds of their reset (expired pauses dropped).
+    Also reads the single {"model", "until"} written before vision.gemini_models was a list."""
     try:
-        pause = json.loads(state.get_setting(GEMINI_PAUSE_KEY) or "{}")
+        raw = json.loads(state.get_setting(GEMINI_PAUSE_KEY) or "{}")
     except json.JSONDecodeError:
-        return 0.0
-    return float(pause.get("until") or 0) if pause.get("model") == model else 0.0
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    if isinstance(raw.get("model"), str) and "until" in raw:
+        raw = {raw["model"]: raw["until"]}
+    now = time.time()
+    pauses: dict[str, float] = {}
+    for model, until in raw.items():
+        try:
+            until = float(until)
+        except (TypeError, ValueError):
+            continue
+        if until > now:
+            pauses[str(model)] = until
+    return pauses
+
+
+def gemini_paused_until(state: State, model: str) -> float:
+    """Epoch seconds until which this model is paused (0 if it is not)."""
+    return gemini_pauses(state).get(model, 0.0)
+
+
+def set_gemini_pause(state: State, model: str, until: float) -> None:
+    pauses = gemini_pauses(state)
+    pauses[model] = until
+    state.set_setting(GEMINI_PAUSE_KEY, json.dumps(pauses))
 
 
 class Pipeline:
@@ -199,20 +223,21 @@ class Pipeline:
             self.state.set_step(item.issue, "vision", "running", data={"reason": reason})
             log.info("issue #%s: no visual analysis (%s, %ss)", item.issue, reason, duration)
             return "skipped"
-        if gemini_paused_until(self.state, self.cfg.gemini_model) > time.time():
-            return "waiting"  # quota exhausted earlier: wait for the reset, spend no attempt
+        paused = gemini_pauses(self.state)
+        models = [m for m in self.cfg.gemini_models if m not in paused]
+        if not models:
+            return "waiting"  # every model is out of quota: wait for the first reset, spend no attempt
         item_dir = self.item_dir(item)
         started = time.monotonic()
         try:
-            analysis, usage = analyze([item_dir / m["file"] for m in dl["media"]], dl.get("caption") or "", self.cfg)
+            analysis, usage = analyze(
+                [item_dir / m["file"] for m in dl["media"]], dl.get("caption") or "", self.cfg,
+                models=models, on_quota=self.pause_model,
+            )
         except VisionError as exc:
             if not exc.retry_after:
                 raise
-            until = time.time() + exc.retry_after
-            self.state.set_setting(GEMINI_PAUSE_KEY, json.dumps({"model": self.cfg.gemini_model, "until": until}))
-            self.event("vision_quota", time=time.strftime("%H:%M", time.localtime(until)))
-            log.warning("Gemini quota exhausted until %s", time.strftime("%Y-%m-%d %H:%M", time.localtime(until)))
-            return "waiting"
+            return "waiting"  # the quota of every model left ran out now: pauses are set, no attempt spent
         usage["seconds"] = round(time.monotonic() - started, 1)
         frames = extract_frames(item_dir, dl["media"], analysis.get("key_frames") or [], self.cfg.max_frames)
         data = {"analysis": analysis, "usage": usage, "frames": frames}
@@ -220,8 +245,9 @@ class Pipeline:
         (item_dir / "analisi_video.md").write_text(render_markdown(data, len(dl["media"]), self.cfg.report_language))
         self.state.set_step(item.issue, "vision", "running", data={"usage": usage, "frames": len(frames)})
         log.info(
-            "issue #%s: Gemini %s tokens in %ss, %d entities, %d frames",
-            item.issue, usage.get("total_tokens"), usage["seconds"], len(analysis.get("entities") or []), len(frames),
+            "issue #%s: %s, %s tokens in %ss, %d entities, %d frames",
+            item.issue, usage.get("model"), usage.get("total_tokens"), usage["seconds"],
+            len(analysis.get("entities") or []), len(frames),
         )
         return "done"
 
@@ -263,6 +289,13 @@ class Pipeline:
         self.state.update_item(item.issue, folder=folder)
         self.event("published", item.issue)
         return "done"
+
+    def pause_model(self, model: str, seconds: float) -> None:
+        """A model ran out of daily quota: skip it until the reset (the next models of the chain go on)."""
+        until = time.time() + seconds
+        set_gemini_pause(self.state, model, until)
+        self.event("vision_quota", model=model, time=time.strftime("%H:%M", time.localtime(until)))
+        log.warning("Gemini %s quota exhausted until %s", model, time.strftime("%Y-%m-%d %H:%M", time.localtime(until)))
 
     def close_duplicate(self, item: Item, original: Item) -> None:
         lang = self.cfg.report_language

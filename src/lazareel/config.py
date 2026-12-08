@@ -47,7 +47,13 @@ DEFAULTS: dict[str, Any] = {
     },
     "report": {
         "language": "it",
-        "model": None,
+        "model": None,  # claude model (alias or full name); None: the account default
+        "effort": None,  # low, medium, high, xhigh, max; None: the default
+        "context_file": "context.md",  # your projects, relative to the config file; only the adaptation sees it
+        "work_dir": "/tmp/lazareel-work",  # empty cwd of the claude sessions, outside the vault and the data dir
+        "timeout_research_s": 1800,
+        "timeout_adapt_s": 600,
+        "private_terms": [],  # more words a web search or fetch must never contain (email and names are added)
     },
     "retries": {
         "max_attempts": 3,
@@ -64,6 +70,7 @@ class LabelSpec:
     name: str
     color: str
     description: str
+    overlay: Path | None = None  # extra report instructions for this label; missing file: base report
 
 
 @dataclass(frozen=True)
@@ -88,6 +95,12 @@ class Config:
     max_frames: int
     report_language: str
     report_model: str | None
+    report_effort: str | None
+    context_file: Path | None
+    report_work_dir: Path
+    report_timeout_research_s: int
+    report_timeout_adapt_s: int
+    report_private_terms: tuple[str, ...]
     max_attempts: int
     schedule_collect: tuple[str, ...]
     schedule_transcribe: tuple[str, ...]
@@ -137,10 +150,12 @@ def _gemini_models(vision: dict) -> tuple[str, ...]:
     return models
 
 
-def _path(value: str | None) -> Path | None:
+def _path(value: str | None, base: Path | None = None) -> Path | None:
+    """~ and $VARS expanded; a relative path is taken from base when given."""
     if not value:
         return None
-    return Path(os.path.expandvars(value)).expanduser()
+    path = Path(os.path.expandvars(str(value))).expanduser()
+    return base / path if base and not path.is_absolute() else path
 
 
 def default_config_path() -> Path:
@@ -161,17 +176,22 @@ def load_config(path: Path | None = None) -> Config:
 
     data_dir = _path(c["paths"]["data_dir"])
     vault_dir = _path(c["paths"]["vault_dir"]) or data_dir / "vault"
-    labels = {
-        name: LabelSpec(name, str(spec.get("color", "ededed")), str(spec.get("description", "")))
-        for name, spec in (c["labels"]["items"] or {}).items()
-    }
+    project_dir = path.parent
+    labels = {}
+    for name, spec in (c["labels"]["items"] or {}).items():
+        spec = spec or {}
+        overlay = spec.get("overlay") or f"prompts/labels/{name}.md"
+        labels[name] = LabelSpec(
+            name, str(spec.get("color", "ededed")), str(spec.get("description", "")),
+            _path(overlay, base=project_dir),
+        )
     default_label = c["labels"]["default"]
     if default_label not in labels:
         raise SystemExit(f"config: labels.default '{default_label}' is not in labels.items")
 
     return Config(
         config_path=path,
-        project_dir=path.parent,
+        project_dir=project_dir,
         data_dir=data_dir,
         vault_dir=vault_dir,
         vault_repo=c["vault"]["repo"],
@@ -190,6 +210,12 @@ def load_config(path: Path | None = None) -> Config:
         max_frames=int(c["vision"]["max_frames"]),
         report_language=c["report"]["language"],
         report_model=c["report"]["model"],
+        report_effort=c["report"]["effort"],
+        context_file=_path(c["report"]["context_file"], base=project_dir),
+        report_work_dir=_path(c["report"]["work_dir"]) or Path("/tmp/lazareel-work"),
+        report_timeout_research_s=int(c["report"]["timeout_research_s"]),
+        report_timeout_adapt_s=int(c["report"]["timeout_adapt_s"]),
+        report_private_terms=tuple(str(x) for x in c["report"]["private_terms"] or ()),
         max_attempts=int(c["retries"]["max_attempts"]),
         schedule_collect=tuple(c["schedule"]["collect"] or ()),
         schedule_transcribe=tuple(c["schedule"]["transcribe"] or ()),

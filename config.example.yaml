@@ -13,7 +13,7 @@ vault:
 labels:
   default: altro                     # used when an issue has no known label
   failed: failed                     # added when an issue fails too many times
-  items:                             # label name -> color and description (prompt overlays arrive in M3)
+  items:                             # label name -> color, description, optional overlay (default prompts/labels/<name>.md)
     training:
       color: 1d76db
       description: "Learning angle: concepts and resources"
@@ -46,6 +46,12 @@ vision:
 report:
   language: it                       # language of reports, issue comments and INDEX.md (it, en)
   model: null                        # claude model for reports (null: account default)
+  effort: null                       # claude effort: low, medium, high, xhigh, max (null: default)
+  context_file: context.md           # your projects (copy context.example.md); only the offline adaptation step sees it
+  work_dir: /tmp/lazareel-work       # empty working directory of the claude sessions
+  timeout_research_s: 1800
+  timeout_adapt_s: 600
+  private_terms: []                  # words a web search or fetch must never contain (your email and names are added)
 
 retries:
   max_attempts: 3

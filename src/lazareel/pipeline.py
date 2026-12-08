@@ -23,6 +23,7 @@ from .publish import MARK_DUPLICATE, MARK_FAILED, MARK_UNSUPPORTED, Vault
 from .state import Item, State
 from .texts import t
 from .transcribe import Whisper, from_gemini, from_subtitles, needs_audio_transcript, write_no_audio
+from .report import ReportError, generate_report
 from .vision import VisionError, analyze, extract_frames, render_markdown
 from .urls import VideoRef, find_first
 
@@ -32,12 +33,13 @@ STEPS = ("download", "vision", "transcribe", "report", "publish")
 OPEN_LIMIT = 500
 LIGHT_STEPS = ("download", "vision", "report", "publish")
 GEMINI_PAUSE_KEY = "gemini_pause"  # settings key: {model: until} for the models whose quota is exhausted
+CLAUDE_PAUSE_KEY = "claude_pause"  # settings key: epoch seconds until which reports wait for the Claude usage limit
 SOFT_STEPS = ("vision",)  # after max attempts the item goes on without it instead of failing
 STEP_OUTPUTS = {
     "download": ("media", "info.json", "download.json"),
     "vision": ("analysis.json", "analisi_video.md", "frames"),
     "transcribe": ("transcript.json", "transcript.md", "transcript.srt"),
-    "report": ("report.md",),
+    "report": ("report.md", "report.json", "claude"),
     "publish": (),
 }
 
@@ -68,6 +70,14 @@ def gemini_pauses(state: State) -> dict[str, float]:
 def gemini_paused_until(state: State, model: str) -> float:
     """Epoch seconds until which this model is paused (0 if it is not)."""
     return gemini_pauses(state).get(model, 0.0)
+
+
+def claude_paused_until(state: State) -> float:
+    try:
+        until = float(state.get_setting(CLAUDE_PAUSE_KEY) or 0)
+    except ValueError:
+        return 0.0
+    return until if until > time.time() else 0.0
 
 
 def set_gemini_pause(state: State, model: str, until: float) -> None:
@@ -270,9 +280,27 @@ class Pipeline:
         return "waiting"
 
     def _step_report(self, item: Item) -> str:
-        report = self.item_dir(item) / "report.md"
-        if not report.exists():
-            report.write_text(t(self.cfg.report_language, "report_placeholder"))
+        if claude_paused_until(self.state):
+            return "waiting"  # Claude usage limit: wait for the reset, spend no attempt
+        try:
+            info = generate_report(item, self.item_dir(item), self.load_download(item), self.cfg)
+        except ReportError as exc:
+            if not exc.retry_after:
+                raise
+            until = time.time() + exc.retry_after
+            self.state.set_setting(CLAUDE_PAUSE_KEY, str(until))
+            self.event("report_limit", time=time.strftime("%H:%M", time.localtime(until)))
+            log.warning("Claude usage limit, reports paused until %s: %s",
+                        time.strftime("%Y-%m-%d %H:%M", time.localtime(until)), exc)
+            return "waiting"
+        if info.get("guard_blocked"):
+            self.event("report_guard", item.issue, count=info["guard_blocked"])
+        self.state.set_step(item.issue, "report", "running", data={"report": info})
+        log.info(
+            "issue #%s: report by %s, %s web call(s), %s blocked, %ss, adapted: %s",
+            item.issue, info.get("model"), info.get("web_calls"), info.get("guard_blocked"), info.get("seconds"),
+            info.get("adapted"),
+        )
         return "done"
 
     def _step_publish(self, item: Item) -> str:
@@ -285,7 +313,11 @@ class Pipeline:
             "model": usage.get("model"),
             "total_tokens": usage.get("total_tokens"),
         }
-        folder = self.vault.publish(item, self.item_dir(item), dl, extra={"vision": vision})
+        extra: dict[str, Any] = {"vision": vision}
+        report = self.state.get_step(item.issue, "report").data.get("report") or {}
+        if report:
+            extra["report"] = {k: report.get(k) for k in ("title", "verdict", "model", "web_calls", "adapted")}
+        folder = self.vault.publish(item, self.item_dir(item), dl, extra=extra)
         self.state.update_item(item.issue, folder=folder)
         self.event("published", item.issue)
         return "done"

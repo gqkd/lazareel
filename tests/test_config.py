@@ -1,0 +1,28 @@
+import pytest
+
+from lazareel.config import DEFAULTS, load_config
+
+
+def _load(tmp_path, vision_yaml):
+    path = tmp_path / "config.yaml"
+    path.write_text(f"vault:\n  repo: someone/vault\nvision:\n{vision_yaml}")
+    return load_config(path)
+
+
+def test_default_chain(tmp_path):
+    cfg = _load(tmp_path, "  max_frames: 6\n")
+    assert cfg.gemini_models == tuple(DEFAULTS["vision"]["gemini_models"])
+
+
+def test_old_single_model_key_still_works(tmp_path):
+    assert _load(tmp_path, "  gemini_model: gemini-x\n").gemini_models == ("gemini-x",)
+
+
+def test_list_replaces_the_default_and_a_string_is_one_model(tmp_path):
+    assert _load(tmp_path, "  gemini_models: [a, b]\n").gemini_models == ("a", "b")
+    assert _load(tmp_path, "  gemini_models: a\n").gemini_models == ("a",)
+
+
+def test_empty_chain_is_refused(tmp_path):
+    with pytest.raises(SystemExit):
+        _load(tmp_path, "  gemini_models: []\n")

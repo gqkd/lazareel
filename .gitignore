@@ -1,0 +1,15 @@
+# secrets and personal files (only the .example versions are committed)
+.env
+config.yaml
+context.md
+cookies*.txt
+
+# python / uv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# throwaway spike inputs and outputs (URLs and results stay local)
+spikes/*.txt
+spikes/out/

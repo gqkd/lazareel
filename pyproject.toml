@@ -1,0 +1,27 @@
+[project]
+name = "lazareel"
+version = "0.1.0"
+description = "Local pipeline that turns shared Instagram reels and YouTube videos into researched reports"
+authors = [
+    { name = "gqkd", email = "62448555+gqkd@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "av<19",
+    "faster-whisper>=1.2.1",
+    "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.4",
+    "yt-dlp[curl-cffi,default,deno]>=2026.12.6",
+]
+
+[project.scripts]
+lazareel = "lazareel:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

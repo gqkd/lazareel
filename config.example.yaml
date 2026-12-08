@@ -1,0 +1,58 @@
+# lazareel configuration. Copy to config.yaml (gitignored) and edit.
+# Secrets go in .env (see .env.example), never here.
+
+paths:
+  data_dir: ~/lazareel-data          # videos, state.db, logs, locks: never committed
+  # vault_dir: ~/lazareel-data/vault # local clone of the vault repo (default: <data_dir>/vault)
+
+vault:
+  repo: your-user/lazareel-vault     # private repo: Issues are the inbox, commits are the archive
+  branch: main
+  allowed_authors: []                # GitHub logins whose issues are processed (empty: repo owner only)
+
+labels:
+  default: altro                     # used when an issue has no known label
+  failed: failed                     # added when an issue fails too many times
+  items:                             # label name -> color and description (prompt overlays arrive in M3)
+    training:
+      color: 1d76db
+      description: "Learning angle: concepts and resources"
+    azienda:
+      color: 5319e7
+      description: "Fit for company products: risks, costs, licenses"
+    da-provare:
+      color: 0e8a16
+      description: "Detailed test plan"
+    altro:
+      color: c5def5
+      description: "Base report"
+
+download:
+  max_short_side: 720                # pick the best format up to this resolution (short side)
+
+transcription:
+  whisper_model: small               # faster-whisper model, CPU
+  compute_type: int8
+  cpu_threads: 4                     # keep the PC usable while whisper runs
+
+vision:
+  max_duration_s: 300                # Gemini visual analysis only up to this duration
+  gemini_model: gemini-4-hydrogen
+  max_frames: 6
+
+report:
+  language: it                       # language of reports, issue comments and INDEX.md (it, en)
+  model: null                        # claude model for reports (null: account default)
+
+retries:
+  max_attempts: 3
+
+schedule:                            # cron expressions; apply with: lazareel cron install
+  collect:                           # light steps: new issues, download, subtitles, Gemini, report, publish
+    - "0 8-23 * * *"
+    - "0 3 * * *"
+  transcribe:                        # heavy step: faster-whisper on the queued videos
+    - "0 2 * * *"
+
+notify:
+  windows_toast: true                # Windows notifications from WSL (whisper start/end, failures)

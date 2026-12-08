@@ -1,0 +1,255 @@
+"""Pipeline orchestration.
+
+collect():   light steps for every open issue. Never runs whisper: an item that
+             needs it is parked with transcribe=waiting. Caller holds collect.lock.
+transcribe(): the heavy whisper pass over the waiting queue. Caller holds
+             transcribe.lock. Light steps afterwards go through collect() again.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from pathlib import Path
+from typing import Any
+
+from . import notify
+from .config import Config
+from .download import download
+from .gh import GitHub, GhError
+from .publish import MARK_DUPLICATE, MARK_FAILED, MARK_UNSUPPORTED, Vault
+from .state import Item, State
+from .texts import t
+from .transcribe import Whisper, from_subtitles, needs_audio_transcript, write_no_audio
+from .urls import VideoRef, find_first
+
+log = logging.getLogger(__name__)
+
+STEPS = ("download", "transcribe", "report", "publish")
+OPEN_LIMIT = 500
+LIGHT_STEPS = ("download", "report", "publish")
+
+
+class Pipeline:
+    def __init__(self, cfg: Config, state: State, gh: GitHub):
+        self.cfg = cfg
+        self.state = state
+        self.gh = gh
+        self.vault = Vault(cfg, gh)
+
+    # helpers
+
+    def item_dir(self, item: Item) -> Path:
+        path = self.cfg.items_dir / item.key
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def load_download(self, item: Item) -> dict[str, Any]:
+        return json.loads((self.item_dir(item) / "download.json").read_text())
+
+    def notify(self, message: str) -> None:
+        notify.toast("lazareel", message, self.cfg.notify_windows)
+
+    def open_issues(self, raw: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+        """Open issues lazareel should work on: allowed authors, not labelled failed."""
+        allowed = set(self.cfg.allowed_authors) or {self.cfg.vault_owner}
+        out = []
+        for issue in raw if raw is not None else self.gh.open_issues(limit=OPEN_LIMIT):
+            if (issue.get("author") or {}).get("login") not in allowed:
+                continue
+            if self.cfg.failed_label in {lb["name"] for lb in issue.get("labels", [])}:
+                continue
+            out.append(issue)
+        return sorted(out, key=lambda i: i["number"])
+
+    def pick_label(self, issue: dict[str, Any]) -> str:
+        for lb in issue.get("labels", []):
+            if lb["name"] in self.cfg.labels:
+                return lb["name"]
+        return self.cfg.default_label
+
+    # collect
+
+    def collect(self) -> dict[str, int]:
+        self.vault.ensure()
+        stale = self.state.reset_running(list(LIGHT_STEPS), "pending")
+        if stale:
+            log.warning("reset %d stale running light steps", stale)
+        raw = self.gh.open_issues(limit=OPEN_LIMIT)
+        self.forget_closed({i["number"] for i in raw}, complete=len(raw) < OPEN_LIMIT)
+        summary = {"issues": 0, "done": 0, "waiting": 0, "failed": 0}
+        for issue in self.open_issues(raw):
+            summary["issues"] += 1
+            try:
+                item = self.ingest(issue)
+                if item and item.status == "active":
+                    self.advance(item)
+                    item = self.state.get_item(item.issue)
+                    summary["done"] += item.status == "done"
+                    summary["failed"] += item.status == "failed"
+                    summary["waiting"] += self.state.get_step(item.issue, "transcribe").status == "waiting"
+            except Exception:  # noqa: BLE001  one bad issue must not stop the others
+                log.exception("issue #%s: unexpected error", issue["number"])
+        return summary
+
+    def forget_closed(self, open_numbers: set[int], complete: bool) -> None:
+        """Active items whose issue was closed by hand stop counting (and stop blocking duplicates)."""
+        if not complete:
+            return
+        for item in self.state.items("active"):
+            if item.issue not in open_numbers:
+                self.state.update_item(item.issue, status="closed")
+                log.info("issue #%s: closed on GitHub, no longer tracked", item.issue)
+
+    def ingest(self, issue: dict[str, Any]) -> Item | None:
+        number = issue["number"]
+        label = self.pick_label(issue)
+        item = self.state.get_item(number)
+        if item:
+            if item.status == "active" and item.label != label:
+                self.state.update_item(number, label=label)
+                item = self.state.get_item(number)
+            return item
+
+        ref = find_first(f"{issue.get('title') or ''}\n{issue.get('body') or ''}")
+        base = {"issue": number, "issue_url": issue["url"], "issue_created_at": issue["createdAt"], "label": label}
+        if not ref:
+            self.state.add_item(**base, status="unsupported")
+            lang = self.cfg.report_language
+            body = f"{t(lang, 'unsupported', issue=number)}\n\n{MARK_UNSUPPORTED}"
+            self.gh.comment_once(number, MARK_UNSUPPORTED, body)
+            self.gh.add_label(number, self.cfg.failed_label)
+            log.info("issue #%s: no supported URL", number)
+            return None
+        log.info("issue #%s: new %s %s (label %s)", number, ref.platform, ref.video_id, label)
+        return self.state.add_item(
+            **base, platform=ref.platform, video_id=ref.video_id, canonical_url=ref.canonical_url
+        )
+
+    def advance(self, item: Item) -> None:
+        others = self.state.same_video(item.platform, item.video_id, item.issue)
+        original = next((o for o in others if o.status == "done" and o.folder), None)
+        if original:
+            self.close_duplicate(item, original)
+            return
+        if any(o.status == "active" and o.issue < item.issue for o in others):
+            log.info("issue #%s: same video as an earlier open issue, waiting for it", item.issue)
+            return
+
+        for step in STEPS:
+            current = self.state.get_step(item.issue, step)
+            if current.status == "done":
+                continue
+            if step == "transcribe" and current.status == "running":
+                return  # whisper is working on it right now
+            if step != "transcribe":
+                self.state.set_step(item.issue, step, "running")
+            try:
+                status = getattr(self, f"_step_{step}")(item)
+            except Exception as exc:  # noqa: BLE001
+                self.fail(item, step, exc)
+                return
+            self.state.set_step(item.issue, step, status)
+            if status != "done":
+                return
+            item = self.state.get_item(item.issue)
+        self.state.update_item(item.issue, status="done")
+        log.info("issue #%s: done", item.issue)
+
+    def _step_download(self, item: Item) -> str:
+        ref = VideoRef(item.platform, "", item.video_id, item.canonical_url)
+        dl = download(ref, self.item_dir(item), self.cfg)
+        log.info("issue #%s: downloaded %d file(s), %ss", item.issue, len(dl["media"]), dl["duration"])
+        return "done"
+
+    def _step_transcribe(self, item: Item) -> str:
+        dl = self.load_download(item)
+        lang = self.cfg.report_language
+        if from_subtitles(self.item_dir(item), dl, lang):
+            return "done"
+        if not needs_audio_transcript(dl):
+            write_no_audio(self.item_dir(item), dl, lang)
+            return "done"
+        log.info("issue #%s: queued for whisper", item.issue)
+        return "waiting"
+
+    def _step_report(self, item: Item) -> str:
+        report = self.item_dir(item) / "report.md"
+        if not report.exists():
+            report.write_text(t(self.cfg.report_language, "report_placeholder"))
+        return "done"
+
+    def _step_publish(self, item: Item) -> str:
+        dl = self.load_download(item)
+        folder = self.vault.publish(item, self.item_dir(item), dl)
+        self.state.update_item(item.issue, folder=folder)
+        return "done"
+
+    def close_duplicate(self, item: Item, original: Item) -> None:
+        lang = self.cfg.report_language
+        url = self.vault.report_url(original.folder)
+        body = f"{t(lang, 'duplicate', other=original.issue, url=url)}\n\n{MARK_DUPLICATE}"
+        self.gh.comment_once(item.issue, MARK_DUPLICATE, body)
+        self.gh.close(item.issue)
+        self.state.update_item(item.issue, status="duplicate", duplicate_of=original.issue)
+        log.info("issue #%s: duplicate of #%s, closed", item.issue, original.issue)
+
+    def fail(self, item: Item, step: str, exc: Exception) -> None:
+        error = f"{type(exc).__name__}: {exc}"[:2000]
+        current = self.state.set_step(item.issue, step, "failed", error=error, add_attempt=True)
+        log.error("issue #%s: step %s failed (attempt %d): %s", item.issue, step, current.attempts, error)
+        if current.attempts < self.cfg.max_attempts:
+            return
+        self.state.update_item(item.issue, status="failed")
+        fresh = self.state.get_item(item.issue)
+        if fresh.failure_commented:
+            return
+        lang = self.cfg.report_language
+        body = t(lang, "failed", step=step, attempts=current.attempts, error=error[:1500], issue=item.issue)
+        try:
+            self.gh.comment(item.issue, f"{body}\n\n{MARK_FAILED}")
+            self.gh.add_label(item.issue, self.cfg.failed_label)
+            self.state.update_item(item.issue, failure_commented=1)
+        except GhError as gh_exc:
+            log.error("issue #%s: could not report failure on GitHub: %s", item.issue, gh_exc)
+        self.notify(t(lang, "step_failed", issue=item.issue, step=step))
+
+    # heavy pass
+
+    def whisper_queue(self) -> list[Item]:
+        open_numbers = {i["number"] for i in self.open_issues()}
+        queue = []
+        for step in self.state.steps_with_status("transcribe", ("waiting", "failed")):
+            if step.issue in open_numbers and step.attempts < self.cfg.max_attempts:
+                queue.append(self.state.get_item(step.issue))
+        return queue
+
+    def transcribe(self) -> int:
+        stale = self.state.reset_running(["transcribe"], "waiting")
+        if stale:
+            log.warning("reset %d stale running transcriptions", stale)
+        queue = self.whisper_queue()
+        if not queue:
+            log.info("whisper queue empty")
+            return 0
+        audio = sum((self.load_download(i).get("duration") or 0) for i in queue)
+        lang = self.cfg.report_language
+        self.notify(t(lang, "whisper_started", n=len(queue), minutes=audio / 60))
+        log.info("whisper: %d item(s), %.0fs of audio", len(queue), audio)
+        whisper = Whisper(self.cfg.whisper_model, self.cfg.whisper_compute_type, self.cfg.whisper_threads)
+        done = 0
+        for item in queue:
+            self.state.set_step(item.issue, "transcribe", "running")
+            started = time.monotonic()
+            try:
+                whisper.transcribe_item(self.item_dir(item), self.load_download(item), self.cfg.report_language)
+            except Exception as exc:  # noqa: BLE001
+                self.fail(item, "transcribe", exc)
+                continue
+            seconds = round(time.monotonic() - started, 1)
+            self.state.set_step(item.issue, "transcribe", "done", data={"seconds": seconds})
+            log.info("issue #%s: whisper done in %ss", item.issue, seconds)
+            done += 1
+        self.notify(t(lang, "whisper_finished", done=done, n=len(queue)))
+        return done

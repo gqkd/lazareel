@@ -6,6 +6,7 @@ import argparse
 import logging
 import os
 import sys
+import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -94,6 +95,11 @@ def cmd_status(cfg: Config, args: argparse.Namespace) -> int:
         for err in errors:
             print(f"{'':>7}! {err[:160]}")
     print(f"\nwhisper queue: {waiting} item(s); scheduled at: {', '.join(cfg.schedule_transcribe) or 'never'}")
+    events = state.recent_events(limit=args.events)
+    if events:
+        print("\nrecent events:")
+        for ev in reversed(events):
+            print(f"  {time.strftime('%Y-%m-%d %H:%M', time.localtime(ev['ts']))}  {ev['message']}")
     return 0
 
 
@@ -113,6 +119,23 @@ def cmd_retry(cfg: Config, args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         log.debug("remove label: %s", exc)
     print(f"issue #{args.issue} re-armed; it will be picked up by the next run")
+    return 0
+
+
+def cmd_reprocess(cfg: Config, args: argparse.Namespace) -> int:
+    with try_lock(cfg.locks_dir / "collect.lock") as acquired:
+        if not acquired:
+            print("a collect run is in progress, try again in a minute")
+            return 1
+        try:
+            make_pipeline(cfg).reprocess(args.issue, args.from_step)
+        except ValueError as exc:
+            print(exc)
+            return 1
+    print(f"issue #{args.issue} reset from step '{args.from_step}'")
+    if args.now:
+        return run_collect(cfg)
+    print("it will be processed by the next run")
     return 0
 
 
@@ -148,9 +171,14 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("run", help="collect: light steps for every open issue")
     sub.add_parser("transcribe", help="heavy pass: whisper on the queued items, then collect")
-    sub.add_parser("status", help="show items and steps")
+    p_status = sub.add_parser("status", help="show items, steps and recent events")
+    p_status.add_argument("--events", type=int, default=10, help="how many recent events to show")
     p_retry = sub.add_parser("retry", help="re-arm a failed issue")
     p_retry.add_argument("issue", type=int)
+    p_re = sub.add_parser("reprocess", help="redo an item from a step on (reopens its issue)")
+    p_re.add_argument("issue", type=int)
+    p_re.add_argument("--from", dest="from_step", choices=STEPS, default=STEPS[0])
+    p_re.add_argument("--now", action="store_true", help="run collect right away")
     sub.add_parser("setup", help="create data dirs, labels and the vault clone")
     p_cron = sub.add_parser("cron", help="show or install the managed crontab block")
     p_cron.add_argument("action", choices=["show", "install"])
@@ -163,6 +191,7 @@ def main(argv: list[str] | None = None) -> int:
         "transcribe": cmd_transcribe,
         "status": cmd_status,
         "retry": cmd_retry,
+        "reprocess": cmd_reprocess,
         "setup": cmd_setup,
         "cron": cmd_cron,
     }[args.command]

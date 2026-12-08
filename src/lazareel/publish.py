@@ -28,6 +28,11 @@ MARK_FAILED = "<!-- lazareel:failed -->"
 PUBLISHED_FILES = ("transcript.md", "transcript.srt", "report.md")
 
 
+def report_marker(run: int) -> str:
+    """First publication uses the plain marker; each reprocess gets its own, so it is announced once."""
+    return MARK_REPORT if run <= 1 else f"<!-- lazareel:report:{run} -->"
+
+
 def safe_part(value: str | None, maxlen: int = 40) -> str:
     """Whitelist for path components built from platform metadata (untrusted)."""
     cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", value or "")
@@ -130,10 +135,12 @@ class Vault:
             except (OSError, json.JSONDecodeError):
                 pass
         meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
-        for name in PUBLISHED_FILES:
+        for name in PUBLISHED_FILES:  # mirror the item dir: a file that is gone locally goes from the vault too
             src = item_dir / name
             if src.exists():
                 shutil.copyfile(src, dest / name)
+            elif (dest / name).exists():
+                (dest / name).unlink()
 
     def write_index(self) -> None:
         metas = []
@@ -155,11 +162,14 @@ class Vault:
         transcript = json.loads(transcript_path.read_text()) if transcript_path.exists() else None
         folder = item.folder or folder_for(item.issue_created_at, dl.get("author_handle"), dl["video_id"])
         self.sync()
+        existed = (self.dir / folder / "meta.json").exists()
         self.write_item(folder, item_dir, build_meta(item, dl, transcript))
         self.write_index()
-        self.commit_and_push([folder, "INDEX.md"], f"add {folder}")
+        self.commit_and_push([folder, "INDEX.md"], f"{'update' if existed else 'add'} {folder}")
         lang = self.cfg.report_language
         url = self.report_url(folder)
-        self.gh.comment_once(item.issue, MARK_REPORT, f"{t(lang, 'report_ready', folder=folder, url=url)}\n\n{MARK_REPORT}")
+        marker = report_marker(item.runs)
+        text = t(lang, "report_ready" if item.runs <= 1 else "report_updated", folder=folder, url=url)
+        self.gh.comment_once(item.issue, marker, f"{text}\n\n{marker}")
         self.gh.close(item.issue)
         return folder

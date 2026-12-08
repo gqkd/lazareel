@@ -52,6 +52,10 @@ class GitHub:
         if self.issue(number).get("state", "").upper() == "OPEN":
             _gh(["issue", "close", str(number), "--repo", self.repo, "--reason", "completed"])
 
+    def reopen(self, number: int) -> None:
+        if self.issue(number).get("state", "").upper() != "OPEN":
+            _gh(["issue", "reopen", str(number), "--repo", self.repo])
+
     def add_label(self, number: int, label: str) -> None:
         _gh(["issue", "edit", str(number), "--repo", self.repo, "--add-label", label])
 

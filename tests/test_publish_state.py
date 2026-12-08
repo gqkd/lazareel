@@ -51,3 +51,27 @@ def test_state_steps_and_retry(tmp_path):
     d = st.get_step(1, "download")
     assert d.status == "pending" and d.attempts == 0
     assert st.get_step(1, "transcribe").status == "waiting"  # untouched by retry
+
+
+def test_events_and_reset_steps(tmp_path):
+    st = State(tmp_path / "s.db")
+    st.add_item(issue=2, issue_url="u", issue_created_at="2026-01-01T00:00:00Z", label="altro",
+                platform="youtube", video_id="v", canonical_url="c")
+    assert st.get_item(2).runs == 1
+    for step in ("download", "transcribe", "report", "publish"):
+        st.set_step(2, step, "done")
+    st.reset_steps(2, ["report", "publish"])
+    assert st.get_step(2, "transcribe").status == "done"
+    assert st.get_step(2, "report").status == "pending"
+    st.add_event("published", "Issue #2: report pubblicato", 2)
+    st.add_event("queued", "Issue #3: in coda", 3)
+    events = st.recent_events(limit=5)
+    assert [e["kind"] for e in events] == ["queued", "published"]
+    assert [e["kind"] for e in st.recent_events(after_id=events[0]["id"])] == []
+
+
+def test_report_marker_per_run():
+    from lazareel.publish import MARK_REPORT, report_marker
+
+    assert report_marker(1) == MARK_REPORT
+    assert report_marker(2) != report_marker(3)

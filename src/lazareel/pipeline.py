@@ -14,7 +14,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import notify
+import shutil
+
 from .config import Config
 from .download import download
 from .gh import GitHub, GhError
@@ -29,6 +30,12 @@ log = logging.getLogger(__name__)
 STEPS = ("download", "transcribe", "report", "publish")
 OPEN_LIMIT = 500
 LIGHT_STEPS = ("download", "report", "publish")
+STEP_OUTPUTS = {
+    "download": ("media", "info.json", "download.json"),
+    "transcribe": ("transcript.json", "transcript.md", "transcript.srt"),
+    "report": ("report.md",),
+    "publish": (),
+}
 
 
 class Pipeline:
@@ -48,8 +55,10 @@ class Pipeline:
     def load_download(self, item: Item) -> dict[str, Any]:
         return json.loads((self.item_dir(item) / "download.json").read_text())
 
-    def notify(self, message: str) -> None:
-        notify.toast("lazareel", message, self.cfg.notify_windows)
+    def event(self, kind: str, issue: int | None = None, **kwargs: Any) -> None:
+        """Record something the user may want to hear about (the control panel turns these into notifications)."""
+        message = t(self.cfg.report_language, f"ev_{kind}", issue=issue, **kwargs)
+        self.state.add_event(kind, message, issue)
 
     def open_issues(self, raw: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
         """Open issues lazareel should work on: allowed authors, not labelled failed."""
@@ -120,6 +129,7 @@ class Pipeline:
             body = f"{t(lang, 'unsupported', issue=number)}\n\n{MARK_UNSUPPORTED}"
             self.gh.comment_once(number, MARK_UNSUPPORTED, body)
             self.gh.add_label(number, self.cfg.failed_label)
+            self.event("unsupported", number)
             log.info("issue #%s: no supported URL", number)
             return None
         log.info("issue #%s: new %s %s (label %s)", number, ref.platform, ref.video_id, label)
@@ -171,7 +181,9 @@ class Pipeline:
         if not needs_audio_transcript(dl):
             write_no_audio(self.item_dir(item), dl, lang)
             return "done"
-        log.info("issue #%s: queued for whisper", item.issue)
+        if self.state.get_step(item.issue, "transcribe").status != "waiting":
+            self.event("queued", item.issue)
+            log.info("issue #%s: queued for whisper", item.issue)
         return "waiting"
 
     def _step_report(self, item: Item) -> str:
@@ -184,6 +196,7 @@ class Pipeline:
         dl = self.load_download(item)
         folder = self.vault.publish(item, self.item_dir(item), dl)
         self.state.update_item(item.issue, folder=folder)
+        self.event("published", item.issue)
         return "done"
 
     def close_duplicate(self, item: Item, original: Item) -> None:
@@ -193,6 +206,7 @@ class Pipeline:
         self.gh.comment_once(item.issue, MARK_DUPLICATE, body)
         self.gh.close(item.issue)
         self.state.update_item(item.issue, status="duplicate", duplicate_of=original.issue)
+        self.event("duplicate", item.issue, other=original.issue)
         log.info("issue #%s: duplicate of #%s, closed", item.issue, original.issue)
 
     def fail(self, item: Item, step: str, exc: Exception) -> None:
@@ -213,7 +227,7 @@ class Pipeline:
             self.state.update_item(item.issue, failure_commented=1)
         except GhError as gh_exc:
             log.error("issue #%s: could not report failure on GitHub: %s", item.issue, gh_exc)
-        self.notify(t(lang, "step_failed", issue=item.issue, step=step))
+        self.event("step_failed", item.issue, step=step)
 
     # heavy pass
 
@@ -234,8 +248,7 @@ class Pipeline:
             log.info("whisper queue empty")
             return 0
         audio = sum((self.load_download(i).get("duration") or 0) for i in queue)
-        lang = self.cfg.report_language
-        self.notify(t(lang, "whisper_started", n=len(queue), minutes=audio / 60))
+        self.event("whisper_started", n=len(queue), minutes=audio / 60)
         log.info("whisper: %d item(s), %.0fs of audio", len(queue), audio)
         whisper = Whisper(self.cfg.whisper_model, self.cfg.whisper_compute_type, self.cfg.whisper_threads)
         done = 0
@@ -251,5 +264,32 @@ class Pipeline:
             self.state.set_step(item.issue, "transcribe", "done", data={"seconds": seconds})
             log.info("issue #%s: whisper done in %ss", item.issue, seconds)
             done += 1
-        self.notify(t(lang, "whisper_finished", done=done, n=len(queue)))
+        self.event("whisper_finished", done=done, n=len(queue))
         return done
+
+    # reprocess
+
+    def reprocess(self, issue: int, from_step: str) -> None:
+        """Redo an item from a step on: drop that step's outputs and the later ones, reopen the issue."""
+        item = self.state.get_item(issue)
+        if not item or not item.platform:
+            raise ValueError(f"issue #{issue} has no video to reprocess")
+        steps = list(STEPS[STEPS.index(from_step):])
+        item_dir = self.item_dir(item)
+        for step in steps:
+            for name in STEP_OUTPUTS[step]:
+                path = item_dir / name
+                if path.is_dir():
+                    shutil.rmtree(path)
+                elif path.exists():
+                    path.unlink()
+        self.state.reset_steps(issue, steps)
+        self.state.update_item(issue, status="active", failure_commented=0, runs=item.runs + 1)
+        self.gh.reopen(issue)
+        try:
+            self.gh.remove_label(issue, self.cfg.failed_label)
+        except GhError:
+            pass
+        self.event("reprocess", issue, step=from_step)
+        log.info("issue #%s: reset from %s (run %d)", issue, from_step, item.runs + 1)
+

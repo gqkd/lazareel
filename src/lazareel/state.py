@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS items (
     status TEXT NOT NULL DEFAULT 'active',
     duplicate_of INTEGER,
     failure_commented INTEGER NOT NULL DEFAULT 0,
+    runs INTEGER NOT NULL DEFAULT 1,
     created_at REAL,
     updated_at REAL
 );
@@ -49,7 +50,19 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT
 );
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    kind TEXT NOT NULL,
+    issue INTEGER,
+    message TEXT NOT NULL
+);
 """
+
+MIGRATIONS = {
+    # column added after the first release of the schema
+    ("items", "runs"): "ALTER TABLE items ADD COLUMN runs INTEGER NOT NULL DEFAULT 1",
+}
 
 
 @dataclass
@@ -66,6 +79,7 @@ class Item:
     status: str
     duplicate_of: int | None
     failure_commented: bool
+    runs: int
 
     @property
     def key(self) -> str:
@@ -90,6 +104,10 @@ class State:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA busy_timeout=30000")
         self.db.executescript(SCHEMA)
+        for (table, column), sql in MIGRATIONS.items():
+            cols = {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}
+            if column not in cols:
+                self.db.execute(sql)
 
     def close(self) -> None:
         self.db.close()
@@ -184,6 +202,14 @@ class State:
         )
         return [self.get_step(r["issue"], step) for r in rows]
 
+    def reset_steps(self, issue: int, steps: list[str]) -> None:
+        marks = ", ".join("?" for _ in steps)
+        self.db.execute(
+            f"UPDATE steps SET status = 'pending', attempts = 0, last_error = NULL, updated_at = ? "
+            f"WHERE issue = ? AND step IN ({marks})",
+            (time.time(), issue, *steps),
+        )
+
     def reset_for_retry(self, issue: int) -> None:
         now = time.time()
         self.db.execute(
@@ -194,6 +220,18 @@ class State:
         self.db.execute(
             "UPDATE items SET status = 'active', failure_commented = 0, updated_at = ? WHERE issue = ?",
             (now, issue),
+        )
+
+    # events (read by the control panel to notify the user)
+
+    def add_event(self, kind: str, message: str, issue: int | None = None) -> None:
+        self.db.execute(
+            "INSERT INTO events (ts, kind, issue, message) VALUES (?, ?, ?, ?)", (time.time(), kind, issue, message)
+        )
+
+    def recent_events(self, limit: int = 10, after_id: int = 0) -> list[sqlite3.Row]:
+        return list(
+            self.db.execute("SELECT * FROM events WHERE id > ? ORDER BY id DESC LIMIT ?", (after_id, limit))
         )
 
     # settings (used by the control panel later)
@@ -223,4 +261,5 @@ def _item(row: sqlite3.Row) -> Item:
         status=row["status"],
         duplicate_of=row["duplicate_of"],
         failure_commented=bool(row["failure_commented"]),
+        runs=row["runs"],
     )

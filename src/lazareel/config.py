@@ -55,9 +55,6 @@ DEFAULTS: dict[str, Any] = {
         "collect": ["0 8-23 * * *", "0 3 * * *"],
         "transcribe": ["0 2 * * *"],
     },
-    "notify": {
-        "windows_toast": True,
-    },
 }
 
 
@@ -93,7 +90,6 @@ class Config:
     max_attempts: int
     schedule_collect: tuple[str, ...]
     schedule_transcribe: tuple[str, ...]
-    notify_windows: bool
 
     @property
     def items_dir(self) -> Path:
@@ -182,5 +178,4 @@ def load_config(path: Path | None = None) -> Config:
         max_attempts=int(c["retries"]["max_attempts"]),
         schedule_collect=tuple(c["schedule"]["collect"] or ()),
         schedule_transcribe=tuple(c["schedule"]["transcribe"] or ()),
-        notify_windows=bool(c["notify"]["windows_toast"]),
     )

@@ -1,7 +1,8 @@
 """Local control panel: `lazareel serve`, a page on http://127.0.0.1:<port>.
 
-It shows the queue, the recent events (as browser notifications with a sound), the pauses and the schedule, and
-it can start a collect or a whisper pass, retry an issue, pause the automatic runs and edit the schedule.
+It shows the reels (each with a card of its steps), the recent events (as browser notifications with a sound), the
+pauses and the schedule, and it can start a collect, transcribe one reel with whisper, retry an issue, pause the
+automatic runs and edit the schedule.
 
 Safety: the server listens on 127.0.0.1 only and answers only when the Host header is localhost or 127.0.0.1 with
 its port (against DNS rebinding). Every API call needs the token (a header, so other sites cannot forge it), and
@@ -31,18 +32,23 @@ from .download import ytdlp_version
 from .gh import GitHub
 from .pipeline import (
     CLAUDE_PAUSE_KEY, GEMINI_PAUSE_KEY, PAUSE_KEY, STEPS, Pipeline, claude_paused_until, gemini_pauses,
+    whisper_candidates,
 )
 from .publish import Vault
-from .state import State
+from .state import Item, State, Step
 
 log = logging.getLogger(__name__)
 
 STATIC = Path(__file__).resolve().parent / "panel_static"
 MAX_BODY = 16_384
-JOB_ARGS = {
-    "collect": ["run", "--ignore-pause"],
-    "transcribe": ["transcribe", "--ignore-pause"],
-}
+JOBS = ("collect", "transcribe")
+SOURCE_URL = ("https://www.instagram.com/", "https://www.youtube.com/", "https://youtu.be/")
+
+
+def job_args(name: str, issue: int | None = None) -> list[str]:
+    if name == "collect":
+        return ["run", "--ignore-pause"]
+    return ["transcribe", "--ignore-pause", "--issue", str(issue)]
 HEADERS = {
     "Content-Security-Policy": (
         "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; "
@@ -72,10 +78,29 @@ class Job:
     proc: subprocess.Popen
     log_path: Path
     started: float
+    issue: int | None = None
 
     def status(self) -> dict[str, Any]:
         code = self.proc.poll()
-        return {"name": self.name, "running": code is None, "exit_code": code, "started": self.started}
+        return {"name": self.name, "running": code is None, "exit_code": code, "started": self.started,
+                "issue": self.issue}
+
+
+def read_json(path: Path, cache: dict[Path, tuple[float, Any]]) -> Any:
+    """A small JSON file of an item, re-read only when it changes (the page polls every few seconds)."""
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return None
+    hit = cache.get(path)
+    if hit and hit[0] == mtime:
+        return hit[1]
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        data = None
+    cache[path] = (mtime, data)
+    return data
 
 
 def launch(cfg: Config, name: str, args: list[str], log_path: Path) -> subprocess.Popen:
@@ -104,42 +129,72 @@ class Panel:
         self.jobs: dict[str, Job] = {}
         self.lock = threading.Lock()
         self.vault = Vault(cfg, None)
+        self.cache: dict[Path, tuple[float, Any]] = {}
 
     # data
 
     def state(self) -> State:
         return State(self.cfg.db_path)  # one connection per request: sqlite objects stay in their thread
 
+    def step_view(self, name: str, step: Step | None, item_dir: Path | None) -> dict[str, Any]:
+        """What the reel card shows for one step: status, attempts, last error and the facts worth reading."""
+        if step is None:
+            return {"status": "pending", "attempts": 0}
+        data = step.data or {}
+        view: dict[str, Any] = {"status": step.status, "attempts": step.attempts,
+                                "error": (step.last_error or "")[:1500] or None}
+        if name == "download" and item_dir:
+            dl = read_json(item_dir / "download.json", self.cache) or {}
+            view.update(duration=dl.get("duration"), parts=len(dl.get("media") or []) or None,
+                        author=dl.get("author_handle"))
+        elif name == "vision":
+            usage = data.get("usage") or {}
+            view.update(reason=data.get("reason"), model=usage.get("model"), tokens=usage.get("total_tokens"),
+                        seconds=usage.get("seconds"), frames=data.get("frames"))
+        elif name == "transcribe":
+            transcript = read_json(item_dir / "transcript.json", self.cache) if item_dir else None
+            transcript = transcript or {}
+            view.update(source=transcript.get("source"), language=transcript.get("language"),
+                        seconds=data.get("seconds"))
+        elif name == "report":
+            info = data.get("report") or {}
+            view.update(model=info.get("model"), web_calls=info.get("web_calls"),
+                        web_failed=info.get("web_failed"), guard_blocked=info.get("guard_blocked"),
+                        seconds=info.get("seconds"))
+        return view
+
+    def item_view(self, item: Item, steps: dict[str, Step], can_transcribe: bool) -> dict[str, Any]:
+        report = (steps["report"].data or {}).get("report", {}) if "report" in steps else {}
+        item_dir = self.cfg.items_dir / item.key if item.platform else None
+        source = item.canonical_url or ""
+        return {
+            "issue": item.issue,
+            "issue_url": item.issue_url if str(item.issue_url or "").startswith("https://github.com/") else None,
+            "created": item.issue_created_at,
+            "label": item.label,
+            "platform": item.platform,
+            "video_id": item.video_id,
+            "source_url": source if source.startswith(SOURCE_URL) else None,
+            "status": item.status,
+            "duplicate_of": item.duplicate_of,
+            "runs": item.runs,
+            "steps": {name: self.step_view(name, steps.get(name), item_dir) for name in STEPS},
+            "title": report.get("title"),
+            "verdict": report.get("verdict"),
+            "report_url": self.vault.report_url(item.folder) if item.folder else None,
+            "can_transcribe": can_transcribe,
+        }
+
     def snapshot(self) -> dict[str, Any]:
         state = self.state()
         try:
-            items = []
-            for item in sorted(state.items(), key=lambda i: i.issue, reverse=True):
-                steps = state.steps_for(item.issue)
-                report = steps.get("report")
-                info = (report.data or {}).get("report", {}) if report else {}
-                errors = [f"{n}: {s.last_error}" for n, s in steps.items() if s.last_error and s.status == "failed"]
-                items.append({
-                    "issue": item.issue,
-                    "issue_url": item.issue_url if str(item.issue_url or "").startswith("https://github.com/") else None,
-                    "label": item.label,
-                    "platform": item.platform,
-                    "video_id": item.video_id,
-                    "status": item.status,
-                    "steps": {
-                        name: {"status": steps[name].status, "attempts": steps[name].attempts} if name in steps else None
-                        for name in STEPS
-                    },
-                    "title": info.get("title"),
-                    "verdict": info.get("verdict"),
-                    "report_url": self.vault.report_url(item.folder) if item.folder else None,
-                    "error": errors[0][:300] if errors else None,
-                })
-            whisper = sum(
-                1 for i in items
-                if i["status"] == "active" and (i["steps"].get("transcribe") or {}).get("status") == "waiting"
-            )
+            whisper = set(whisper_candidates(state, self.cfg.max_attempts))
+            items = [
+                self.item_view(item, state.steps_for(item.issue), item.issue in whisper)
+                for item in sorted(state.items(), key=lambda i: i.issue, reverse=True)
+            ]
             schedule, source = cron.effective_schedule(self.cfg, state)
+            now = time.time()
             version, age = ytdlp_version()
             last = state.recent_events(limit=1)
             with self.lock:
@@ -147,7 +202,10 @@ class Panel:
             return {
                 "lang": self.cfg.report_language,
                 "items": items,
-                "whisper_queue": whisper,
+                "whisper_queue": len(whisper),
+                "transcribing": [i["issue"] for i in items if i["steps"]["transcribe"]["status"] == "running"],
+                "max_attempts": self.cfg.max_attempts,
+                "vision_max_s": self.cfg.vision_max_duration_s,
                 "paused": state.get_setting(PAUSE_KEY) == "1",
                 "gemini_models": [
                     {"model": m, "paused_until": gemini_pauses(state).get(m)} for m in self.cfg.gemini_models
@@ -155,10 +213,11 @@ class Panel:
                 "claude_paused_until": claude_paused_until(state) or None,
                 "schedule": schedule,
                 "schedule_source": source,
+                "next_runs": {job: cron.next_run(exprs, now) for job, exprs in schedule.items()},
                 "ytdlp": {"version": version, "age_days": age},
                 "jobs": jobs,
                 "last_event_id": last[0]["id"] if last else 0,
-                "now": time.time(),
+                "now": now,
             }
         finally:
             state.close()
@@ -180,26 +239,35 @@ class Panel:
 
     # actions
 
-    def start(self, name: str) -> tuple[int, dict[str, Any]]:
+    def start(self, name: str, issue: int | None = None) -> tuple[int, dict[str, Any]]:
         with self.lock:
             job = self.jobs.get(name)
             if job and job.proc.poll() is None:
-                return 409, {"error": f"{name} is already running"}
+                return 409, {"error": f"{name} is already running", "busy": name}
             log_path = self.cfg.logs_dir / f"panel-{name}.log"
-            proc = self.launcher(self.cfg, name, JOB_ARGS[name], log_path)
-            self.jobs[name] = Job(name, proc, log_path, time.time())
-        log.info("panel: started %s (pid %s)", name, proc.pid)
-        return 202, {"started": name}
+            proc = self.launcher(self.cfg, name, job_args(name, issue), log_path)
+            self.jobs[name] = Job(name, proc, log_path, time.time(), issue)
+        log.info("panel: started %s%s (pid %s)", name, f" #{issue}" if issue else "", proc.pid)
+        return 202, {"started": name, "issue": issue}
 
     def action(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         action = body.get("action")
-        if action in JOB_ARGS:
-            return self.start(action)
+        if action == "collect":
+            return self.start("collect")
         state = self.state()
         try:
+            if action == "transcribe":
+                issue = body.get("issue")
+                if not isinstance(issue, int) or isinstance(issue, bool) or not state.get_item(issue):
+                    return 400, {"error": "unknown issue"}
+                if issue not in whisper_candidates(state, self.cfg.max_attempts):
+                    return 409, {"error": "this reel is not waiting for whisper"}
+                if state.steps_with_status("transcribe", ("running",)):
+                    return 409, {"error": "a transcription is already running", "busy": "transcribe"}
+                return self.start("transcribe", issue)
             if action == "retry":
                 issue = body.get("issue")
-                if not isinstance(issue, int) or not state.get_item(issue):
+                if not isinstance(issue, int) or isinstance(issue, bool) or not state.get_item(issue):
                     return 400, {"error": "unknown issue"}
                 Pipeline(self.cfg, state, self.github(self.cfg.vault_repo)).retry(issue)
                 return 200, {"retried": issue}
@@ -282,7 +350,7 @@ def make_handler(panel: Panel) -> type[BaseHTTPRequestHandler]:
                 return self.json(200, panel.events(after))
             if url.path == "/api/log":
                 name = query.get("job", [""])[0]
-                if name not in JOB_ARGS:
+                if name not in JOBS:
                     return self.json(400, {"error": "unknown job"})
                 return self.json(200, {"job": name, "log": panel.job_log(name)})
             self.json(404, {"error": "not found"})

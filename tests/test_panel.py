@@ -75,13 +75,27 @@ def server(tmp_path):
     cfg = SimpleNamespace(
         data_dir=tmp_path, db_path=tmp_path / "s.db", logs_dir=tmp_path, report_language="it",
         gemini_models=("model-a",), schedule_collect=("0 8 * * *",), schedule_transcribe=("0 2 * * *",),
-        vault_repo="someone/vault", vault_branch="main", vault_dir=tmp_path / "vault",
+        vault_repo="someone/vault", vault_branch="main", vault_dir=tmp_path / "vault", max_attempts=3,
+        vision_max_duration_s=300,
     )
     state = State(cfg.db_path)
     state.add_item(issue=7, issue_url="https://github.com/someone/vault/issues/7", issue_created_at="2026-01-01T00:00:00Z",
                    label="altro", platform="instagram", video_id="abc", canonical_url="c")
     state.add_event("published", "<img src=x onerror=alert(1)> published", 7)
+    state.add_item(issue=8, issue_url="https://github.com/someone/vault/issues/8", issue_created_at="2026-01-02T00:00:00Z",
+                   label="training", platform="youtube", video_id="long", canonical_url="https://www.youtube.com/watch?v=long")
+    for step in ("download", "vision"):
+        state.set_step(8, step, "done")
+    state.set_step(8, "transcribe", "waiting")
+    state.add_item(issue=9, issue_url="javascript:alert(1)", issue_created_at="2026-01-03T00:00:00Z",
+                   label="altro", platform="instagram", video_id="x", canonical_url="javascript:alert(1)")
+    state.set_step(9, "transcribe", "failed", error="boom", add_attempt=True)
+    for _ in range(2):
+        state.set_step(9, "transcribe", "failed", error="boom", add_attempt=True)
     state.close()
+    item_dir = tmp_path / "items" / "youtube_long"
+    item_dir.mkdir(parents=True)
+    (item_dir / "download.json").write_text(json.dumps({"duration": 1500, "media": [{}], "author_handle": "someone"}))
     launched, installed = [], []
 
     def launcher(cfg, name, args, log_path):
@@ -139,7 +153,17 @@ def test_token_and_host_are_required(server):
 def test_state_and_events_carry_text_as_data(server):
     status, body, _ = call(server, "GET", "/api/state")
     state = json.loads(body)
-    assert status == 200 and state["items"][0]["issue"] == 7 and state["last_event_id"] == 1
+    items = {i["issue"]: i for i in state["items"]}
+    assert status == 200 and [i["issue"] for i in state["items"]] == [9, 8, 7] and state["last_event_id"] == 1
+    assert items[8]["can_transcribe"] and not items[7]["can_transcribe"]
+    assert not items[9]["can_transcribe"]  # attempts used up: retry first
+    assert state["whisper_queue"] == 1 and state["transcribing"] == []
+    assert items[8]["steps"]["download"]["duration"] == 1500 and items[8]["steps"]["download"]["author"] == "someone"
+    assert items[8]["source_url"] == "https://www.youtube.com/watch?v=long"
+    assert items[9]["source_url"] is None and items[9]["issue_url"] is None  # only https links reach the page
+    assert items[9]["steps"]["transcribe"] == {"status": "failed", "attempts": 3, "error": "boom", "source": None,
+                                               "language": None, "seconds": None}
+    assert state["next_runs"]["collect"] and state["next_runs"]["transcribe"]
     status, body, _ = call(server, "GET", "/api/events?after=0")
     assert json.loads(body)[0]["message"].startswith("<img")  # raw text; the page renders it with textContent
     assert call(server, "GET", "/api/events?after=x")[0] == 400
@@ -157,6 +181,25 @@ def test_actions_need_post_and_valid_input(server):
     state = json.loads(call(server, "GET", "/api/state")[1])
     assert state["schedule"] == {"collect": ["0 9 * * *"], "transcribe": ["30 1 * * *"]}
     assert state["schedule_source"] == "panel"
+
+
+def test_transcribe_one_reel_at_a_time(server):
+    assert call(server, "POST", "/api/action", {"action": "transcribe"})[0] == 400  # which reel?
+    assert call(server, "POST", "/api/action", {"action": "transcribe", "issue": "8"})[0] == 400
+    assert call(server, "POST", "/api/action", {"action": "transcribe", "issue": True})[0] == 400
+    assert call(server, "POST", "/api/action", {"action": "transcribe", "issue": 7})[0] == 409  # not waiting
+    assert call(server, "POST", "/api/action", {"action": "transcribe", "issue": 8})[0] == 202
+    assert server.launched == [("transcribe", ["transcribe", "--ignore-pause", "--issue", "8"])]
+    assert call(server, "POST", "/api/action", {"action": "transcribe", "issue": 8})[0] == 409  # still running
+    job = json.loads(call(server, "GET", "/api/state")[1])["jobs"]["transcribe"]
+    assert job["running"] and job["issue"] == 8
+
+
+def test_a_cron_transcription_blocks_the_panel_one(server):
+    State(server.cfg.db_path).set_step(7, "transcribe", "running")
+    assert call(server, "POST", "/api/action", {"action": "transcribe", "issue": 8})[0] == 409
+    assert json.loads(call(server, "GET", "/api/state")[1])["transcribing"] == [7]
+    assert server.launched == []
 
 
 def test_jobs_start_once_and_pause_is_stored(server):

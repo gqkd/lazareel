@@ -90,6 +90,14 @@ def claude_paused_until(state: State) -> float:
     return until if until > time.time() else 0.0
 
 
+def whisper_candidates(state: State, max_attempts: int) -> list[int]:
+    """Issues whisper can work on: active items whose transcribe step waits, or failed with attempts left."""
+    return [
+        step.issue for step in state.steps_with_status("transcribe", ("waiting", "failed"))
+        if step.attempts < max_attempts
+    ]
+
+
 def set_gemini_pause(state: State, model: str, until: float) -> None:
     pauses = gemini_pauses(state)
     pauses[model] = until
@@ -398,19 +406,16 @@ class Pipeline:
 
     def whisper_queue(self) -> list[Item]:
         open_numbers = {i["number"] for i in self.open_issues()}
-        queue = []
-        for step in self.state.steps_with_status("transcribe", ("waiting", "failed")):
-            if step.issue in open_numbers and step.attempts < self.cfg.max_attempts:
-                queue.append(self.state.get_item(step.issue))
-        return queue
+        return [self.state.get_item(n) for n in whisper_candidates(self.state, self.cfg.max_attempts) if n in open_numbers]
 
-    def transcribe(self) -> int:
+    def transcribe(self, issues: set[int] | None = None) -> int:
+        """Whisper over the queue, or only over the given issues (the panel sends one reel at a time)."""
         stale = self.state.reset_running(["transcribe"], "waiting")
         if stale:
             log.warning("reset %d stale running transcriptions", stale)
-        queue = self.whisper_queue()
+        queue = [i for i in self.whisper_queue() if issues is None or i.issue in issues]
         if not queue:
-            log.info("whisper queue empty")
+            log.info("whisper queue empty%s", "" if issues is None else f" for issue(s) {sorted(issues)}")
             return 0
         audio = sum((self.load_download(i).get("duration") or 0) for i in queue)
         self.event("whisper_started", n=len(queue), minutes=audio / 60)

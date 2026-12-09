@@ -154,3 +154,29 @@ def test_label_from_github_then_from_the_body_then_default(tmp_path):
     assert pipe.pick_label({"labels": [], "body": "https://x\n\nlabel: Training\n"}) == "training"
     assert pipe.pick_label({"labels": [{"name": "unknown"}], "body": "label: nope"}) == "altro"
     assert pipe.pick_label({"labels": [], "body": None}) == "altro"
+
+
+def test_transcribe_only_the_issues_asked_for(tmp_path, monkeypatch):
+    pipe, state, gh = make(tmp_path)
+    state.add_item(issue=2, issue_url="u", issue_created_at="2026-01-01T00:00:00Z", label="altro",
+                   platform="instagram", video_id="def", canonical_url="c")
+    (pipe.cfg.items_dir / "instagram_def").mkdir()
+    (pipe.cfg.items_dir / "instagram_def" / "download.json").write_text(json.dumps({"duration": 30.0, "media": []}))
+    for issue in (1, 2):
+        state.set_step(issue, "transcribe", "waiting")
+    monkeypatch.setattr(Pipeline, "open_issues", lambda self, raw=None: [{"number": 1}, {"number": 2}])
+    done = []
+
+    class FakeWhisper:
+        def __init__(self, *args):
+            pass
+
+        def transcribe_item(self, item_dir, dl, lang):
+            done.append(item_dir.name)
+
+    monkeypatch.setattr(pipeline_mod, "Whisper", FakeWhisper)
+    pipe.cfg.whisper_model, pipe.cfg.whisper_compute_type, pipe.cfg.whisper_threads = "small", "int8", 1
+    assert pipe.transcribe({2}) == 1
+    assert done == ["instagram_def"]
+    assert state.get_step(1, "transcribe").status == "waiting" and state.get_step(2, "transcribe").status == "done"
+    assert pipe.transcribe({99}) == 0

@@ -3,46 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>lazareel</title>
 <link rel="stylesheet" href="/panel.css">
 <script src="/panel.js" defer></script>
 </head>
 <body>
-<header>
-  <h1>lazareel</h1>
-  <div id="chips" class="chips"></div>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="#">lazareel</a>
+    <p id="summary" class="summary"></p>
+    <button id="collect" class="button primary" type="button"></button>
+  </div>
 </header>
-<main>
-  <p id="error" class="error hidden"></p>
-  <section class="bar">
-    <div class="group" id="actions"></div>
-    <div class="group" id="notify"></div>
-  </section>
-  <section id="jobs-section">
-    <h2 id="t-jobs"></h2>
-    <div id="jobs"></div>
-    <pre id="joblog" class="log hidden"></pre>
-  </section>
-  <section>
-    <h2 id="t-items"></h2>
-    <div class="table-wrap"><table id="items"></table></div>
-  </section>
-  <section class="two">
-    <div>
-      <h2 id="t-events"></h2>
-      <ul id="events" class="events"></ul>
-    </div>
-    <div>
-      <h2 id="t-schedule"></h2>
-      <p id="schedule-source" class="muted"></p>
-      <label for="sched-collect" id="t-collect"></label>
-      <textarea id="sched-collect" rows="3" spellcheck="false"></textarea>
-      <label for="sched-transcribe" id="t-transcribe"></label>
-      <textarea id="sched-transcribe" rows="2" spellcheck="false"></textarea>
-      <p id="t-cronhelp" class="muted"></p>
-      <div class="group" id="schedule-actions"></div>
-    </div>
-  </section>
+<div id="banner" class="banner" role="alert" hidden></div>
+<div id="job" class="job" hidden></div>
+<main class="layout">
+  <section id="view" class="view" aria-live="polite"></section>
+  <aside class="side">
+    <section id="system" class="panel"></section>
+    <section id="schedule" class="panel"></section>
+    <section id="activity" class="panel"></section>
+  </aside>
 </main>
 </body>
 </html>

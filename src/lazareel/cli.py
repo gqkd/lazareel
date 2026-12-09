@@ -75,7 +75,7 @@ def cmd_transcribe(cfg: Config, args: argparse.Namespace) -> int:
             log.info("transcription already running, skipping")
             return 0
         os.nice(19)
-        done = make_pipeline(cfg).transcribe()
+        done = make_pipeline(cfg).transcribe(set(args.issue) if args.issue else None)
     if done:
         run_collect(cfg, ignore_pause=True)  # finish light steps for what was just transcribed (skips if busy)
     return 0
@@ -222,6 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--ignore-pause", action="store_true", help="run even if paused")
     p_tr = sub.add_parser("transcribe", help="heavy pass: whisper on the queued items, then collect")
     p_tr.add_argument("--ignore-pause", action="store_true", help="run even if paused")
+    p_tr.add_argument("--issue", type=int, action="append", help="only this issue (repeatable)")
     sub.add_parser("pause", help="stop automatic (cron) runs until lazareel resume")
     sub.add_parser("resume", help="let automatic (cron) runs work again")
     p_serve = sub.add_parser("serve", help="local control panel on 127.0.0.1")

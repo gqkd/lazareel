@@ -51,6 +51,47 @@ def validate_expr(expr: Any) -> str:
     return " ".join(fields)
 
 
+def _values(field: str, low: int, high: int) -> set[int]:
+    values: set[int] = set()
+    for part in field.split(","):
+        base, step = PART_RE.match(part).groups()
+        if base == "*":
+            start, end = low, high
+        elif "-" in base:
+            start, end = (int(n) for n in base.split("-"))
+        else:
+            start = int(base)
+            end = high if step else start  # "5/10": from 5 on, every 10
+        values.update(range(start, end + 1, int(step or 1)))
+    return values
+
+
+def next_run(exprs: list[str], now: float, horizon_days: int = 8) -> float | None:
+    """Epoch seconds of the next minute that matches one of the (validated) expressions, local time."""
+    from datetime import datetime, timedelta
+
+    parsed = []
+    for expr in exprs:
+        fields = validate_expr(expr).split()
+        minute, hour, dom, month, dow = (_values(f, lo, hi) for f, (lo, hi) in zip(fields, FIELD_RANGES))
+        if 7 in dow:
+            dow = (dow - {7}) | {0}
+        either = not fields[2].startswith("*") and not fields[4].startswith("*")  # cron: day of month OR weekday
+        parsed.append((minute, hour, dom, month, dow, either))
+    if not parsed:
+        return None
+    current = datetime.fromtimestamp(now).replace(second=0, microsecond=0) + timedelta(minutes=1)
+    for _ in range(horizon_days * 24 * 60):
+        weekday = (current.weekday() + 1) % 7  # cron: 0 is Sunday
+        for minute, hour, dom, month, dow, either in parsed:
+            if current.minute in minute and current.hour in hour and current.month in month:
+                day_ok = (current.day in dom or weekday in dow) if either else (current.day in dom and weekday in dow)
+                if day_ok:
+                    return current.timestamp()
+        current += timedelta(minutes=1)
+    return None
+
+
 def validate_schedule(schedule: Any) -> dict[str, list[str]]:
     if not isinstance(schedule, dict):
         raise ValueError("schedule must be an object")

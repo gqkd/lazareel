@@ -48,7 +48,7 @@ Then set up the phone: [docs/android-http-shortcuts.md](docs/android-http-shortc
 | Command | What it does |
 |---|---|
 | `lazareel run` | Collect: new Issues, download, vision, transcript, report, publish. What cron runs every hour. |
-| `lazareel transcribe` | The heavy pass: faster-whisper on the queued videos (long videos without subtitles), then collect. Cron runs it at night. |
+| `lazareel transcribe [--issue N]` | The heavy pass: faster-whisper on the queued videos (long videos without subtitles), or only on Issue N, then collect. Cron runs it at night over the whole queue. |
 | `lazareel serve [--port 8765]` | The control panel (below). |
 | `lazareel status [--events N]` | Items and their steps, whisper queue, pauses, schedule, yt-dlp version, recent events. |
 | `lazareel retry <issue>` | Re-arm an Issue that failed. |
@@ -62,9 +62,16 @@ Run them with `uv run lazareel ...` from the project directory, or with `--confi
 
 ## Control panel
 
-`uv run lazareel serve` prints an address like `http://localhost:8765/#token=...`: open it in a browser (on WSL the Windows browser works too) and keep the terminal open. The panel shows the reels and their steps, the events, the pauses and the schedule, and it can start a collect or a whisper pass, retry a failed Issue, pause the automatic runs and change the cron schedule (validated, written to your crontab; "back to config.yaml" drops the override).
+`uv run lazareel serve` prints an address like `http://localhost:8765/#token=...`: open it in a browser (on WSL the Windows browser works too) and keep the terminal open. The page follows `report.language` (Italian or English).
 
-Click **Enable notifications and sound** once per page load: from then on every new event (report published, whisper started or finished, a failure, a quota pause) becomes a browser notification with a short sound.
+- **Your reels**, grouped by what they need: the ones waiting for you (a whisper transcription to start, a failure to retry), the ones in progress, the ready ones, and the duplicates and closed Issues folded away. Each row says in words what is happening.
+- **A card for each reel**: the five steps (download, video analysis, transcript, research and report, publishing), each with what it does, its state, what it produced (model, time, web calls, transcript source) and, when it failed, the error in plain words with the technical details underneath. Links to the report, the original video and the Issue.
+- **Transcribe, one reel at a time.** Whisper is heavy, so the panel never starts it for the whole queue: each waiting reel has its own **Transcribe** button. Only one transcription runs at a time; the nightly cron pass still goes over the whole queue.
+- **How lazareel is doing**: automatic runs (pause and resume), the Gemini models and their quota pauses, the Claude usage limit, the whisper queue, the yt-dlp version, notifications.
+- **Schedule** in words, with an editor for the usual cases (every hour between two hours, extra hours, a nightly transcription) and the raw cron expressions under "Advanced". It is validated and written to your crontab; "back to config.yaml" drops the override.
+- **What happened**: the recent events, each linked to its reel.
+
+Turn on **Notifications** once per page load: from then on every new event (report published, whisper started or finished, a failure, a quota pause) becomes a browser notification with a short sound.
 
 The panel listens on 127.0.0.1 only, answers only to `localhost` and `127.0.0.1` Host headers, and needs the token (stored in `<data_dir>/panel_token`) for every API call.
 
@@ -92,7 +99,8 @@ The panel listens on 127.0.0.1 only, answers only to `localhost` and `127.0.0.1`
 - The Gemini free tier has a small daily quota per model and frequent "high demand" errors, and failed requests count against the quota. The model chain and the pauses soften this; videos with audio fall back to whisper after repeated failures.
 - `gemini-3.5-flash-lite` (first in the default chain) sometimes drifts on timestamps, which can make a key frame miss its moment. The content of the analysis is not affected.
 - Instagram may start asking for a login. A cookies file of a secondary account (`LAZAREEL_COOKIES_FILE`) is supported but has not been needed so far.
-- A report takes one to three minutes and uses Claude usage (the default model in `config.example.yaml` is the account default; `report.model: sonnet` is cheaper and somewhat less thorough).
+- A report takes one to three minutes and uses Claude usage. `report.model` picks the model (default: the account default), and a label can have its own (`labels.items.<name>.model`): for example Opus where a decision is at stake and Sonnet, cheaper and somewhat less thorough, elsewhere.
+- When the Claude account reaches a usage limit (the 5-hour one or the weekly one), reports wait until the reset time Claude reports, without spending attempts; the other steps go on.
 
 ## Keeping yt-dlp current
 
@@ -104,7 +112,7 @@ uv lock --upgrade-package yt-dlp && uv sync
 
 ## Configuration
 
-`config.example.yaml` documents every option: paths, vault repository and allowed authors, labels and overlays, download resolution, whisper model, vision threshold and Gemini models, report language (`it` or `en`), model, timeout and private terms, retries, schedule.
+`config.example.yaml` documents every option: paths, vault repository and allowed authors, labels with their overlays and optional report model, download resolution, whisper model, vision threshold and Gemini models, report language (`it` or `en`), model, timeout and private terms, retries, schedule.
 
 ## Development
 

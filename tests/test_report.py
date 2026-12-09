@@ -191,6 +191,8 @@ def test_private_terms_and_violations(tmp_path):
         "emailAddress": "Jane.Doe@corp.example", "fullName": "Jane Doe", "displayName": "Jo"}}))
     terms = guard.private_terms(["secret-project"], {"HOME": str(tmp_path), "USER": "janed"})
     assert terms == ["secret-project", "jane.doe@corp.example", "jane.doe", "jane doe", "janed"]
+    assert guard.oauth_account({"HOME": str(tmp_path / "nowhere")}) is None
+    assert guard.private_terms([], {"HOME": "/home/someuser"}) == ["someuser"]  # cron may not set USER
     assert guard.violations({"url": "https://x.example/?e=jane.doe%40corp.example"}, terms)
     assert guard.violations({"query": "who is JANE DOE"}, terms)
     assert guard.violations({"url": "https://x.example/janedoe"}, terms)  # compact form
@@ -267,14 +269,24 @@ def test_no_working_web_call_fails(tmp_path, monkeypatch):
     assert exc.value.transient and not (item_dir / "report.md").exists()
 
 
-def test_no_account_email_refuses_the_research(tmp_path, monkeypatch):
+def test_login_without_readable_email_refuses_the_research(tmp_path, monkeypatch):
     run, calls = fake_claude()
     monkeypatch.setattr(report, "run_claude", run)
     monkeypatch.setattr(report, "private_terms", lambda extra: ["secret-project", "janed"])
+    monkeypatch.setattr(report, "oauth_account", lambda: {"accountUuid": "x"})
     item, item_dir = item_for(tmp_path)
     with pytest.raises(ReportError) as exc:
         report.generate_report(item, item_dir, DL, make_cfg(tmp_path))
     assert not exc.value.transient and calls == []
+
+
+def test_api_key_login_without_account_goes_on(tmp_path, monkeypatch):
+    run, calls = fake_claude()
+    monkeypatch.setattr(report, "run_claude", run)
+    monkeypatch.setattr(report, "private_terms", lambda extra: ["secret-project"])
+    monkeypatch.setattr(report, "oauth_account", lambda: None)
+    item, item_dir = item_for(tmp_path)
+    assert report.generate_report(item, item_dir, DL, make_cfg(tmp_path))["web_calls"] == 2
 
 
 def test_guard_that_did_not_run_fails(tmp_path, monkeypatch):

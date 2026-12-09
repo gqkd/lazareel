@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import Config
-from .guard import private_terms
+from .guard import oauth_account, private_terms
 from .state import Item
 from .texts import t
 
@@ -441,8 +441,10 @@ def generate_report(item: Item, item_dir: Path, dl: dict[str, Any], cfg: Config)
     work.mkdir(parents=True)
     system = system_prompt(cfg)
     terms = private_terms(cfg.report_private_terms)
-    if not any("@" in term for term in terms):  # the account file moved or changed shape: the guard would pass all
-        raise ReportError("the privacy guard found no account email (~/.claude.json): refusing to run the research")
+    if not any("@" in term for term in terms):
+        if oauth_account() is not None:  # logged in, but the email is not where it was: the guard would pass it
+            raise ReportError("the privacy guard cannot read the account email (~/.claude.json): refusing the research")
+        log.warning("no Claude account login found (API key?): the privacy guard checks only the configured terms")
     terms_file = cfg.data_dir / "guard_terms.json"
     terms_file.write_text(json.dumps(terms))
     terms_file.chmod(0o600)

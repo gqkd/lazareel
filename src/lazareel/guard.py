@@ -20,22 +20,31 @@ from urllib.parse import unquote_plus
 MIN_TERM = 4
 
 
+def oauth_account(environ: dict[str, str] | None = None) -> dict | None:
+    """The Claude Code login (oauthAccount in .claude.json), or None (no file, or an API key login)."""
+    environ = os.environ if environ is None else environ
+    candidates = []
+    if environ.get("CLAUDE_CONFIG_DIR"):
+        candidates.append(Path(environ["CLAUDE_CONFIG_DIR"]) / ".claude.json")
+    candidates.append(Path(environ.get("HOME", "~")).expanduser() / ".claude.json")
+    for path in candidates:
+        try:
+            account = json.loads(path.read_text()).get("oauthAccount")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(account, dict):
+            return account
+    return None
+
+
 def private_terms(extra: list[str] | tuple[str, ...] = (), environ: dict[str, str] | None = None) -> list[str]:
     """The account email (and its local part), the account names, the OS user name, plus configured terms."""
     environ = os.environ if environ is None else environ
     terms: list[str] = list(extra)
-    config_dir = Path(environ.get("CLAUDE_CONFIG_DIR") or "")
-    candidates = [config_dir / ".claude.json"] if environ.get("CLAUDE_CONFIG_DIR") else []
-    candidates.append(Path(environ.get("HOME", "~")).expanduser() / ".claude.json")
-    for path in candidates:
-        try:
-            account = json.loads(path.read_text()).get("oauthAccount") or {}
-        except (OSError, ValueError):
-            continue
-        email = account.get("emailAddress") or ""
-        terms += [email, email.split("@")[0], account.get("fullName") or "", account.get("displayName") or ""]
-        break
-    terms.append(environ.get("USER") or "")
+    account = oauth_account(environ) or {}
+    email = str(account.get("emailAddress") or "")
+    terms += [email, email.split("@")[0], account.get("fullName") or "", account.get("displayName") or ""]
+    terms.append(environ.get("USER") or os.path.basename(environ.get("HOME", "")) or "")
     out: list[str] = []
     for term in terms:
         term = str(term).strip().lower()

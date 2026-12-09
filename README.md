@@ -1,0 +1,115 @@
+# lazareel
+
+A local pipeline against the reel graveyard: you share an Instagram reel or a YouTube video from your phone, and a few hours later a researched report about it is waiting in a private GitHub repository.
+
+For every link lazareel downloads the video, transcribes it, has short videos watched by Gemini (what is shown on screen: repositories, commands, slides), then runs `claude -p` to research what the video talks about: does the repository exist and match the claims, what do independent sources say, what are the alternatives, is it hype or substance, and how to try it safely. It never runs code from the projects it analyses.
+
+```
+phone (share menu)                   your PC (WSL, cron)                          GitHub
+HTTP Shortcuts ── creates Issue ──▶  lazareel run                                 lazareel-vault (private)
+                  with a label        1 download      yt-dlp                       2026/12/<date>_<author>_<id>/
+                                      2 vision        Gemini, videos ≤ 5 min        meta.json, transcript.md/.srt,
+                                      3 transcript    subtitles, Gemini or whisper  analisi_video.md, frames/,
+                                      4 report        claude -p, web research       report.md
+                                      5 publish       commit, comment, close Issue  INDEX.md
+```
+
+## What a report contains
+
+Summary of what the video is really about; verified sources (for every repository, tool or link: exists, correct URL, activity, stars, license, last release, relevant issues, and what does not match the video); reviews and discussions (Reddit, Hacker News, GitHub issues, articles, for and against); alternatives; a judgement (hype or substance, maturity, risks); concrete actions; a written test plan (prerequisites, install commands from the official docs, a minimal experiment, success criteria, time); sources, each marked when it was only seen in search results or not found at all.
+
+The label you pick on the phone sets the angle, through the overlays in `prompts/labels/`: `training` (learning path and resources), `azienda` (company use: licenses, costs, GDPR, risks, a recommendation), `da-provare` (a detailed, contained test plan), `altro` (base report). Labels live in `config.yaml`; a label without an overlay file gets the base report.
+
+## Requirements
+
+- Linux or WSL2 (Ubuntu) with cron; tested on WSL2 with systemd.
+- [uv](https://docs.astral.sh/uv/) (Python 3.12 is installed by uv), `ffmpeg`, `git`.
+- [GitHub CLI](https://cli.github.com/) logged in (`gh auth login`), and git access to your vault repository.
+- [Claude Code](https://code.claude.com/) logged in (`claude`), used headless for the reports. With a subscription the reports count against its usage limits.
+- A Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). The free tier works (see the limits below).
+- Optional: an Android phone with [HTTP Shortcuts](https://http-shortcuts.rmy.ch/).
+
+## Setup
+
+```bash
+git clone https://github.com/<you>/lazareel && cd lazareel
+uv sync
+cp config.example.yaml config.yaml     # set vault.repo, and review the rest
+cp .env.example .env                   # set GEMINI_API_KEY
+gh repo create <you>/lazareel-vault --private
+uv run lazareel setup                  # data dir, labels in the vault, local clone of the vault
+uv run lazareel cron install           # hourly collect 08-23 and at 03:00, whisper at 02:00
+```
+
+Then set up the phone: [docs/android-http-shortcuts.md](docs/android-http-shortcuts.md). Without a phone, any Issue you open in the vault with a link in its body works the same.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `lazareel run` | Collect: new Issues, download, vision, transcript, report, publish. What cron runs every hour. |
+| `lazareel transcribe` | The heavy pass: faster-whisper on the queued videos (long videos without subtitles), then collect. Cron runs it at night. |
+| `lazareel serve [--port 8765]` | The control panel (below). |
+| `lazareel status [--events N]` | Items and their steps, whisper queue, pauses, schedule, yt-dlp version, recent events. |
+| `lazareel retry <issue>` | Re-arm an Issue that failed. |
+| `lazareel reprocess <issue> --from <step> [--now]` | Redo an item from a step on (for example `--from report`), reopening its Issue. |
+| `lazareel pause` / `lazareel resume` | Stop and restart the automatic (cron) runs. Manual runs take `--ignore-pause`. |
+| `lazareel resume-gemini` / `lazareel resume-claude` | Clear a quota or usage-limit pause before it expires. |
+| `lazareel cron show` / `install` | Show or write the managed block in your crontab. |
+| `lazareel setup` | Data dir, labels, vault clone. |
+
+Run them with `uv run lazareel ...` from the project directory, or with `--config /path/to/config.yaml`.
+
+## Control panel
+
+`uv run lazareel serve` prints an address like `http://localhost:8765/#token=...`: open it in a browser (on WSL the Windows browser works too) and keep the terminal open. The panel shows the reels and their steps, the events, the pauses and the schedule, and it can start a collect or a whisper pass, retry a failed Issue, pause the automatic runs and change the cron schedule (validated, written to your crontab; "back to config.yaml" drops the override).
+
+Click **Enable notifications and sound** once per page load: from then on every new event (report published, whisper started or finished, a failure, a quota pause) becomes a browser notification with a short sound.
+
+The panel listens on 127.0.0.1 only, answers only to `localhost` and `127.0.0.1` Host headers, and needs the token (stored in `<data_dir>/panel_token`) for every API call.
+
+## How it works
+
+- **State:** SQLite in `<data_dir>/state.db`. Every step of every Issue is recorded: finished steps are never redone, failed ones are retried up to `retries.max_attempts`, then the Issue gets a comment with the error and the `failed` label and stays open (`lazareel retry` re-arms it). Comments carry hidden markers, so a crash never produces double comments. Locks keep runs from overlapping.
+- **Download:** yt-dlp, up to 720p, caption and metadata, subtitles when YouTube has them. Carousels are processed element by element. Videos stay in `<data_dir>/items`, never in a repository.
+- **Vision:** videos up to `vision.max_duration_s` (300 s) go to Gemini, which returns the transcript, a timeline of what is shown on screen tied to what is said, the entities (repositories, URLs, tools, commands) and the key frames, extracted with ffmpeg. The models of `vision.gemini_models` are tried in order on the same upload when one is out of quota or overloaded; a model whose daily quota ran out is paused until the reset. Uploads are deleted from Gemini right after.
+- **Transcript:** manual subtitles first, then automatic subtitles in the original language, then Gemini's transcript; only long videos without subtitles go to faster-whisper (CPU, at night or from the panel).
+- **Report:** one `claude -p` session (see below), then Python writes `report.md`. The step fails if no web call worked, so the "verified sources" cannot be invented.
+- **Publish:** one commit per item in the vault, `INDEX.md` regenerated, a comment on the Issue with the link, Issue closed.
+
+## Security and privacy
+
+- **Untrusted content.** Captions, transcripts, on-screen text and web pages are written by strangers and may contain instructions aimed at AI agents. The prompts treat them as data, inside tags they cannot close, and the report warns when it finds such an attempt. The answer of the model is rendered by Python, which strips images and HTML (a rendered image is a network request).
+- **The report session** has only WebSearch and WebFetch: no shell, no file tools, no MCP servers, no user settings, hooks, plugins, `CLAUDE.md` or memory (`claude -p --restricted` plus explicit settings), a scrubbed environment (no API keys, no GitHub token) and an empty working directory under `/tmp`. Every run checks the session setup it gets and stops if a tool or server appears that should not be there.
+- **Your email.** Claude Code attaches the logged-in account's email to every session, and there is no documented way to leave it out. A `PreToolUse` hook (`lazareel.guard`) blocks any web search or fetch that contains it, its local part, the account names, the OS user name or the words in `report.private_terms`, also URL-encoded. It is a literal filter: it would not catch the email if a manipulated model encoded it (for example in base64). If the account file cannot be read the research does not start.
+- **No code from analysed projects is ever run.** Nothing is cloned or installed; test plans are written for you to follow.
+- **Secrets** live only in `.env` (`GEMINI_API_KEY`, optional cookies file) and in the tools' own logins. The vault must be private.
+- **Gemini free tier:** Google may use what you send (the videos and their captions, which are public posts). The paid tier does not; switching is a matter of enabling billing on the key.
+
+## Limits
+
+- Cron runs only while WSL is running. Whatever is still open is picked up at the next run, but the night jobs (whisper at 02:00, collect at 03:00) do nothing if the PC or WSL is off.
+- The Gemini free tier has a small daily quota per model and frequent "high demand" errors, and failed requests count against the quota. The model chain and the pauses soften this; videos with audio fall back to whisper after repeated failures.
+- `gemini-3.5-flash-lite` (first in the default chain) sometimes drifts on timestamps, which can make a key frame miss its moment. The content of the analysis is not affected.
+- Instagram may start asking for a login. A cookies file of a secondary account (`LAZAREEL_COOKIES_FILE`) is supported but has not been needed so far.
+- A report takes one to three minutes and uses Claude usage (the default model in `config.example.yaml` is the account default; `report.model: sonnet` is cheaper and somewhat less thorough).
+
+## Keeping yt-dlp current
+
+Instagram and YouTube change often, and an old yt-dlp is the first suspect when downloads start failing. `lazareel status` and the panel show its version and age. To update:
+
+```bash
+uv lock --upgrade-package yt-dlp && uv sync
+```
+
+## Configuration
+
+`config.example.yaml` documents every option: paths, vault repository and allowed authors, labels and overlays, download resolution, whisper model, vision threshold and Gemini models, report language (`it` or `en`), model, timeout and private terms, retries, schedule.
+
+## Development
+
+```bash
+uv run pytest
+```
+
+The tests use synthetic data only and make no network calls.

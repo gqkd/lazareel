@@ -144,3 +144,13 @@ def test_expired_pause_is_dropped(tmp_path):
     pipe, state, gh = make(tmp_path)
     state.set_setting(GEMINI_PAUSE_KEY, json.dumps({"model-a": time.time() - 1, "model-b": "garbage"}))
     assert gemini_pauses(state) == {}
+
+
+def test_label_from_github_then_from_the_body_then_default(tmp_path):
+    pipe, state, gh = make(tmp_path)
+    pipe.cfg.labels = {"training": 1, "altro": 1}
+    pipe.cfg.default_label = "altro"
+    assert pipe.pick_label({"labels": [{"name": "training"}], "body": "label: altro"}) == "training"
+    assert pipe.pick_label({"labels": [], "body": "https://x\n\nlabel: Training\n"}) == "training"
+    assert pipe.pick_label({"labels": [{"name": "unknown"}], "body": "label: nope"}) == "altro"
+    assert pipe.pick_label({"labels": [], "body": None}) == "altro"

@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+import shutil
 import time
 from pathlib import Path
 from typing import Any
-
-import shutil
 
 from .config import Config
 from .download import download
@@ -33,6 +33,7 @@ STEPS = ("download", "vision", "transcribe", "report", "publish")
 OPEN_LIMIT = 500
 LIGHT_STEPS = ("download", "vision", "report", "publish")
 GEMINI_PAUSE_KEY = "gemini_pause"  # settings key: {model: until} for the models whose quota is exhausted
+LABEL_LINE = re.compile(r"(?im)^\s*label\s*:\s*([A-Za-z0-9_-]+)\s*$")
 PAUSE_KEY = "paused"  # "1": automatic runs (cron) skip; set from the panel or with lazareel pause
 CLAUDE_PAUSE_KEY = "claude_pause"  # settings key: epoch seconds until which reports wait for the Claude usage limit
 SOFT_STEPS = ("vision",)  # after max attempts the item goes on without it instead of failing
@@ -122,9 +123,14 @@ class Pipeline:
         return sorted(out, key=lambda i: i["number"])
 
     def pick_label(self, issue: dict[str, Any]) -> str:
+        """The first known GitHub label; else a "label: <name>" line in the body (the phone shortcut writes one,
+        because GitHub silently drops labels a token may not set); else the default label."""
         for lb in issue.get("labels", []):
             if lb["name"] in self.cfg.labels:
                 return lb["name"]
+        for match in LABEL_LINE.finditer(issue.get("body") or ""):
+            if match.group(1).lower() in self.cfg.labels:
+                return match.group(1).lower()
         return self.cfg.default_label
 
     # collect

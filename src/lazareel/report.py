@@ -42,7 +42,9 @@ STRUCTURED_TOOL = "StructuredOutput"
 ENV_KEEP = ("HOME", "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "USER", "LOGNAME", "TMPDIR", "CLAUDE_CONFIG_DIR")
 MAX_INPUT_CHARS = 120_000
 RESEARCH_CALLS_HINT = 25
-LIMIT_RE = re.compile(r"usage limit|limit reached|hit your (?:usage )?limit|out of (?:extra )?usage|rate.?limit", re.I)
+# seen for real: "You've hit your 5-hour limit · resets 3:10am (Europe/Rome)" with api_error_status 429
+LIMIT_RE = re.compile(r"usage limit|limit reached|hit your [\w -]*limit|out of (?:extra )?usage|rate.?limit", re.I)
+RESET_RE = re.compile(r"resets\s+(\d{1,2})(?::(\d{2}))?\s*([ap]m)\b(?:\s*\(([^)]+)\))?", re.I)
 AUTH_RE = re.compile(r"not logged in|please run /login|invalid api key|authentication|unauthori[sz]ed|oauth token", re.I)
 DEFAULT_LIMIT_WAIT_S = 3600
 
@@ -253,15 +255,40 @@ def check_session(run: ClaudeRun, tools: tuple[str, ...]) -> None:
         raise ReportError(f"claude used tools outside the allowed set: {unexpected}")
 
 
+def seconds_until_reset(text: str, now: float | None = None) -> float | None:
+    """Seconds until the reset named in a usage-limit message: "...|<epoch>" or "resets 3:10am (Europe/Rome)"."""
+    now = time.time() if now is None else now
+    epoch = re.search(r"\|(\d{10})\b", text)
+    if epoch:
+        return float(epoch.group(1)) - now
+    m = RESET_RE.search(text)
+    if not m:
+        return None
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    hour, minute, ampm, zone = int(m.group(1)) % 12, int(m.group(2) or 0), m.group(3).lower(), m.group(4)
+    hour += 12 if ampm == "pm" else 0
+    try:
+        tz = ZoneInfo(zone) if zone else None
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = None
+    current = datetime.fromtimestamp(now, tz) if tz else datetime.fromtimestamp(now)
+    target = current.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if target <= current:
+        target += timedelta(days=1)
+    return (target - current).total_seconds()
+
+
 def classify_failure(result: dict[str, Any], stderr: str) -> ReportError:
-    text = f"{result.get('result') or ''} {result.get('api_error_status') or ''} {stderr}"
-    if LIMIT_RE.search(text):
-        reset = re.search(r"\|(\d{10})\b", text)  # "...limit reached|<epoch>" in some versions
-        wait = max(float(reset.group(1)) - time.time(), 300) if reset else DEFAULT_LIMIT_WAIT_S
-        return ReportError(f"Claude usage limit: {text.strip()[:300]}", transient=True, retry_after=wait)
+    text = f"{result.get('result') or ''} {stderr}".strip()
+    if result.get("api_error_status") == 429 or LIMIT_RE.search(text):
+        until = seconds_until_reset(text)
+        wait = max(until + 60, 300) if until is not None else DEFAULT_LIMIT_WAIT_S
+        return ReportError(f"Claude usage limit: {text[:300]}", transient=True, retry_after=wait)
     if AUTH_RE.search(text):
         return ReportError(f"claude is not logged in or its login expired: {text.strip()[:300]}")
-    return ReportError(f"claude failed: {text.strip()[:500]}", transient=True)
+    return ReportError(f"claude failed: {text[:500]} {result.get('api_error_status') or ''}".strip(), transient=True)
 
 
 def run_claude(

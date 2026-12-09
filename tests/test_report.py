@@ -115,9 +115,23 @@ def test_check_session_refuses_unexpected_setups():
         check_session(ClaudeRun(), RESEARCH_TOOLS)
 
 
+def test_real_five_hour_limit_message_pauses_until_the_reset():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    now = datetime(2026, 12, 9, 3, 2, tzinfo=ZoneInfo("Europe/Rome")).timestamp()
+    text = "You've hit your 5-hour limit · resets 3:10am (Europe/Rome)"
+    assert report.seconds_until_reset(text, now) == 8 * 60
+    assert report.seconds_until_reset("resets 11pm (Europe/Rome)", now) == (19 * 60 + 58) * 60
+    assert report.seconds_until_reset("resets 3am (Europe/Rome)", now) == 24 * 3600 - 2 * 60  # tomorrow
+    err = classify_failure({"result": text, "api_error_status": 429, "is_error": True}, "")
+    assert err.transient and err.retry_after and err.retry_after >= 300
+    assert classify_failure({"result": "Too many requests", "api_error_status": 429}, "").retry_after
+
+
 def test_classify_failure():
     limit = classify_failure({"result": "Claude AI usage limit reached|%d" % (time.time() + 7200)}, "")
-    assert limit.retry_after and 7000 < limit.retry_after <= 7200 and limit.transient
+    assert limit.retry_after and 7000 < limit.retry_after <= 7260 and limit.transient
     assert classify_failure({"result": "You've hit your limit"}, "").retry_after == report.DEFAULT_LIMIT_WAIT_S
     auth = classify_failure({"result": "Not logged in · Please run /login"}, "")
     assert not auth.transient and not auth.retry_after

@@ -57,6 +57,9 @@ def test_research_command_has_only_web_tools(tmp_path):
     assert cmd[cmd.index("--permission-mode") + 1] == "dontAsk"
     assert cmd[cmd.index("--settings") + 1] == '{"hooks": {}}'
     assert not any("Bash" in part or "Read" in part or "Write" in part for part in cmd)
+    assert "--model" not in cmd
+    cmd = claude_command(RESEARCH_TOOLS, {"type": "object"}, "sys", make_cfg(tmp_path), model="opus")
+    assert cmd[cmd.index("--model") + 1] == "opus"
 
 
 # events
@@ -127,6 +130,26 @@ def test_real_five_hour_limit_message_pauses_until_the_reset():
     err = classify_failure({"result": text, "api_error_status": 429, "is_error": True}, "")
     assert err.transient and err.retry_after and err.retry_after >= 300
     assert classify_failure({"result": "Too many requests", "api_error_status": 429}, "").retry_after
+
+
+def test_real_weekly_limit_pauses_until_its_day():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    now = datetime(2026, 12, 9, 10, 14, tzinfo=ZoneInfo("Europe/Rome")).timestamp()
+    reset = datetime(2026, 12, 13, 7, 0, tzinfo=ZoneInfo("Europe/Rome")).timestamp()
+    text = "You've hit your weekly limit · resets Dec 13, 7am (Europe/Rome)"
+    assert report.seconds_until_reset(text, now) == reset - now
+    late = datetime(2026, 12, 30, 9, 0, tzinfo=ZoneInfo("Europe/Rome")).timestamp()
+    jan = datetime(2027, 1, 2, 7, 0, tzinfo=ZoneInfo("Europe/Rome")).timestamp()
+    assert report.seconds_until_reset("resets Jan 2, 7am (Europe/Rome)", late) == jan - late
+    # the stream's rate_limit_event carries the exact reset: it wins over the text
+    lines = stream({"type": "rate_limit_event", "rate_limit_info": {
+        "status": "rejected", "resetsAt": time.time() + 4 * 86400, "rateLimitType": "seven_day"}},
+        {"type": "result", "is_error": True, "api_error_status": 429, "result": text})
+    run = parse_events(lines)
+    err = classify_failure(run.result, "", run.rate_limit)
+    assert err.transient and 4 * 86400 <= err.retry_after <= 4 * 86400 + 120
 
 
 def test_classify_failure():
@@ -233,8 +256,8 @@ def test_guard_main_blocks_logs_and_fails_closed(tmp_path, monkeypatch, capsys):
 def fake_claude(web_ok=2, guard_checks=None):
     calls = []
 
-    def run(prompt, tools, schema, system, cfg, cwd, timeout, log_path, settings=None):
-        calls.append({"tools": tools, "prompt": prompt, "settings": settings, "cwd": cwd})
+    def run(prompt, tools, schema, system, cfg, cwd, timeout, log_path, settings=None, model=None):
+        calls.append({"tools": tools, "prompt": prompt, "settings": settings, "cwd": cwd, "model": model})
         checks = web_ok if guard_checks is None else guard_checks
         (log_path.parent / "guard.jsonl").write_text('{"blocked": false}\n' * checks)
         events = [INIT] + [e for i in range(web_ok) for e in (use(str(i), "WebSearch", query="q"),
@@ -268,6 +291,7 @@ def test_generate_report(tmp_path, monkeypatch):
     assert calls[0]["settings"] and "PreToolUse" in calls[0]["settings"]
     assert calls[0]["cwd"] == cfg.report_work_dir / item.key and not calls[0]["cwd"].exists()  # removed after
     assert info["title"] == "Strands Box, sandbox" and info["web_calls"] == 2
+    assert calls[0]["model"] is None  # no label model, no report.model: the account default
     assert "## Piano di test" in (item_dir / "report.md").read_text()
     assert json.loads((item_dir / "report.json").read_text())["research"]["title"] == RESEARCH["title"]
     terms = json.loads((tmp_path / "guard_terms.json").read_text())

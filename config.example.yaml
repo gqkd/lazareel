@@ -13,7 +13,8 @@ vault:
 labels:
   default: altro                     # used when an issue has no known label
   failed: failed                     # added when an issue fails too many times
-  items:                             # label name -> color, description, optional overlay (default prompts/labels/<name>.md)
+  items:                             # label name -> color, description, optional overlay (default prompts/labels/<name>.md),
+                                     # optional model: the claude model for this label's reports (default: report.model)
     training:
       color: 1d76db
       description: "Learning angle: concepts and resources"

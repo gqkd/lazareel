@@ -46,6 +46,14 @@ STEP_OUTPUTS = {
 }
 
 
+def when(until: float, lang: str) -> str:
+    """"14:05" within a day, "07:00 del 13/12" further away (the weekly Claude limit)."""
+    hour = time.strftime("%H:%M", time.localtime(until))
+    if until - time.time() < 20 * 3600:
+        return hour
+    return t(lang, "time_on_day", hour=hour, day=time.strftime("%d/%m", time.localtime(until)))
+
+
 def gemini_pauses(state: State) -> dict[str, float]:
     """Models whose daily quota is exhausted, with the epoch seconds of their reset (expired pauses dropped).
     Also reads the single {"model", "until"} written before vision.gemini_models was a list."""
@@ -296,7 +304,7 @@ class Pipeline:
                 raise
             until = time.time() + exc.retry_after
             self.state.set_setting(CLAUDE_PAUSE_KEY, str(until))
-            self.event("report_limit", time=time.strftime("%H:%M", time.localtime(until)))
+            self.event("report_limit", time=when(until, self.cfg.report_language))
             log.warning("Claude usage limit, reports paused until %s: %s",
                         time.strftime("%Y-%m-%d %H:%M", time.localtime(until)), exc)
             return "waiting"
@@ -332,7 +340,7 @@ class Pipeline:
         """A model ran out of daily quota: skip it until the reset (the next models of the chain go on)."""
         until = time.time() + seconds
         set_gemini_pause(self.state, model, until)
-        self.event("vision_quota", model=model, time=time.strftime("%H:%M", time.localtime(until)))
+        self.event("vision_quota", model=model, time=when(until, self.cfg.report_language))
         log.warning("Gemini %s quota exhausted until %s", model, time.strftime("%Y-%m-%d %H:%M", time.localtime(until)))
 
     def close_duplicate(self, item: Item, original: Item) -> None:

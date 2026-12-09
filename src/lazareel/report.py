@@ -44,7 +44,12 @@ MAX_INPUT_CHARS = 120_000
 RESEARCH_CALLS_HINT = 25
 # seen for real: "You've hit your 5-hour limit · resets 3:10am (Europe/Rome)" with api_error_status 429
 LIMIT_RE = re.compile(r"usage limit|limit reached|hit your [\w -]*limit|out of (?:extra )?usage|rate.?limit", re.I)
-RESET_RE = re.compile(r"resets\s+(\d{1,2})(?::(\d{2}))?\s*([ap]m)\b(?:\s*\(([^)]+)\))?", re.I)
+# "resets 3:10am (Europe/Rome)" (5-hour limit) or "resets Dec 13, 7am (Europe/Rome)" (weekly limit)
+RESET_RE = re.compile(
+    r"resets\s+(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([ap]m)\b(?:\s*\(([^)]+)\))?",
+    re.I,
+)
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 AUTH_RE = re.compile(r"not logged in|please run /login|invalid api key|authentication|unauthori[sz]ed|oauth token", re.I)
 DEFAULT_LIMIT_WAIT_S = 3600
 
@@ -119,8 +124,15 @@ def write_guard(work: Path, terms_file: Path, log_file: Path) -> Path:
     return hook
 
 
+def report_model(cfg: Config, label: str) -> str | None:
+    """The label's own model (labels.items.<name>.model) if set, else report.model (None: account default)."""
+    spec = cfg.labels.get(label)
+    return (spec.model if spec else None) or cfg.report_model
+
+
 def claude_command(
-    tools: tuple[str, ...], schema: dict[str, Any], system_prompt: str, cfg: Config, settings: str | None = None
+    tools: tuple[str, ...], schema: dict[str, Any], system_prompt: str, cfg: Config, settings: str | None = None,
+    model: str | None = None,
 ) -> list[str]:
     cmd = [
         "claude", "-p",
@@ -139,8 +151,8 @@ def claude_command(
         cmd += ["--allowedTools", ",".join(tools)]
     if settings:
         cmd += ["--settings", settings]
-    if cfg.report_model:
-        cmd += ["--model", cfg.report_model]
+    if model:
+        cmd += ["--model", model]
     if cfg.report_effort:
         cmd += ["--effort", cfg.report_effort]
     return cmd
@@ -152,6 +164,7 @@ class ClaudeRun:
     result: dict[str, Any] = field(default_factory=dict)
     calls: list[dict[str, Any]] = field(default_factory=list)  # {"name", "input", "ok", "detail"}
     texts: list[str] = field(default_factory=list)  # tool results of the web tools, to know which URLs were seen
+    rate_limit: dict[str, Any] = field(default_factory=dict)  # last rate_limit_event: status, resetsAt, rateLimitType
 
     @property
     def structured(self) -> dict[str, Any] | None:
@@ -233,6 +246,8 @@ def parse_events(lines: list[str]) -> ClaudeRun:
                 run.calls.append({"name": name, "input": tool_input, "ok": ok, "detail": text[:300]})
                 if ok and name in RESEARCH_TOOLS:
                     run.texts.append(text)
+        elif kind == "rate_limit_event" and isinstance(event.get("rate_limit_info"), dict):
+            run.rate_limit = event["rate_limit_info"]
         elif kind == "result":
             run.result = event
     return run
@@ -256,7 +271,8 @@ def check_session(run: ClaudeRun, tools: tuple[str, ...]) -> None:
 
 
 def seconds_until_reset(text: str, now: float | None = None) -> float | None:
-    """Seconds until the reset named in a usage-limit message: "...|<epoch>" or "resets 3:10am (Europe/Rome)"."""
+    """Seconds until the reset named in a usage-limit message: "...|<epoch>", "resets 3:10am (Europe/Rome)"
+    (the next such time) or "resets Dec 13, 7am (Europe/Rome)"."""
     now = time.time() if now is None else now
     epoch = re.search(r"\|(\d{10})\b", text)
     if epoch:
@@ -267,23 +283,39 @@ def seconds_until_reset(text: str, now: float | None = None) -> float | None:
     from datetime import datetime, timedelta
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-    hour, minute, ampm, zone = int(m.group(1)) % 12, int(m.group(2) or 0), m.group(3).lower(), m.group(4)
-    hour += 12 if ampm == "pm" else 0
+    month, day, hour, minute, ampm, zone = m.groups()
+    hour = int(hour) % 12 + (12 if ampm.lower() == "pm" else 0)
     try:
         tz = ZoneInfo(zone) if zone else None
     except (ZoneInfoNotFoundError, ValueError):
         tz = None
     current = datetime.fromtimestamp(now, tz) if tz else datetime.fromtimestamp(now)
-    target = current.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if month:
+        if month.lower() not in MONTHS:
+            return None
+        try:
+            target = current.replace(month=MONTHS.index(month.lower()) + 1, day=int(day), hour=hour,
+                                     minute=int(minute or 0), second=0, microsecond=0)
+        except ValueError:
+            return None
+        if target < current - timedelta(days=1):  # "Jan 2" read in late December
+            target = target.replace(year=target.year + 1)
+        return (target - current).total_seconds()
+    target = current.replace(hour=hour, minute=int(minute or 0), second=0, microsecond=0)
     if target <= current:
         target += timedelta(days=1)
     return (target - current).total_seconds()
 
 
-def classify_failure(result: dict[str, Any], stderr: str) -> ReportError:
+def classify_failure(result: dict[str, Any], stderr: str, rate_limit: dict[str, Any] | None = None) -> ReportError:
     text = f"{result.get('result') or ''} {stderr}".strip()
-    if result.get("api_error_status") == 429 or LIMIT_RE.search(text):
-        until = seconds_until_reset(text)
+    rejected = (rate_limit or {}).get("status") == "rejected"
+    if rejected or result.get("api_error_status") == 429 or LIMIT_RE.search(text):
+        until = None
+        if rejected and isinstance(rate_limit.get("resetsAt"), (int, float)):
+            until = float(rate_limit["resetsAt"]) - time.time()  # claude's own reset time, the weekly one too
+        if until is None:
+            until = seconds_until_reset(text)
         wait = max(until + 60, 300) if until is not None else DEFAULT_LIMIT_WAIT_S
         return ReportError(f"Claude usage limit: {text[:300]}", transient=True, retry_after=wait)
     if AUTH_RE.search(text):
@@ -293,9 +325,9 @@ def classify_failure(result: dict[str, Any], stderr: str) -> ReportError:
 
 def run_claude(
     prompt: str, tools: tuple[str, ...], schema: dict[str, Any], system_prompt: str, cfg: Config,
-    cwd: Path, timeout: int, log_path: Path, settings: str | None = None,
+    cwd: Path, timeout: int, log_path: Path, settings: str | None = None, model: str | None = None,
 ) -> ClaudeRun:
-    cmd = claude_command(tools, schema, system_prompt, cfg, settings)
+    cmd = claude_command(tools, schema, system_prompt, cfg, settings, model)
     started = time.monotonic()
     proc = subprocess.Popen(
         cmd, cwd=cwd, env=clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -322,7 +354,7 @@ def run_claude(
     if run.init:
         check_session(run, tools)
     if not run.result or run.result.get("is_error") or proc.returncode != 0:
-        raise classify_failure(run.result, stderr or "")
+        raise classify_failure(run.result, stderr or "", run.rate_limit)
     check_session(run, tools)
     if run.structured is None:
         raise ReportError("claude returned no structured output", transient=True)
@@ -480,7 +512,7 @@ def generate_report(item: Item, item_dir: Path, dl: dict[str, Any], cfg: Config)
     try:
         prompt = build_research_prompt(cfg, item.label, dl, read("transcript.md"), read("analisi_video.md"))
         r1 = run_claude(prompt, RESEARCH_TOOLS, RESEARCH_SCHEMA, system, cfg, work,
-                        cfg.report_timeout_s, logs / "research.jsonl", settings)
+                        cfg.report_timeout_s, logs / "research.jsonl", settings, report_model(cfg, item.label))
         web_calls = sum(1 for c in r1.calls if c["name"] in RESEARCH_TOOLS)
         checks = len(guard_log.read_text().splitlines()) if guard_log.exists() else 0
         if checks < web_calls:

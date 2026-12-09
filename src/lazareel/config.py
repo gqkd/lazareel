@@ -69,6 +69,7 @@ class LabelSpec:
     color: str
     description: str
     overlay: Path | None = None  # extra report instructions for this label; missing file: base report
+    model: str | None = None  # claude model for this label's reports (None: report.model)
 
 
 @dataclass(frozen=True)
@@ -179,7 +180,7 @@ def load_config(path: Path | None = None) -> Config:
         overlay = spec.get("overlay") or f"prompts/labels/{name}.md"
         labels[name] = LabelSpec(
             name, str(spec.get("color", "ededed")), str(spec.get("description", "")),
-            _path(overlay, base=project_dir),
+            _path(overlay, base=project_dir), str(spec["model"]).strip() if spec.get("model") else None,
         )
     default_label = c["labels"]["default"]
     if default_label not in labels:

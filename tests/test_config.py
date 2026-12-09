@@ -26,3 +26,18 @@ def test_list_replaces_the_default_and_a_string_is_one_model(tmp_path):
 def test_empty_chain_is_refused(tmp_path):
     with pytest.raises(SystemExit):
         _load(tmp_path, "  gemini_models: []\n")
+
+
+def test_a_label_can_have_its_own_report_model(tmp_path):
+    from lazareel.report import report_model
+
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "vault:\n  repo: someone/vault\nreport:\n  model: sonnet\nlabels:\n  default: altro\n  items:\n"
+        "    azienda:\n      model: opus\n    altro: {}\n"
+    )
+    cfg = load_config(path)
+    assert cfg.labels["azienda"].model == "opus" and cfg.labels["altro"].model is None
+    assert report_model(cfg, "azienda") == "opus"
+    assert report_model(cfg, "altro") == "sonnet"
+    assert report_model(cfg, "removed-label") == "sonnet"  # a stored label no longer in the config

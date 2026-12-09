@@ -113,3 +113,7 @@ uv run pytest
 ```
 
 The tests use synthetic data only and make no network calls.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).

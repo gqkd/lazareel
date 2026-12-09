@@ -5,6 +5,8 @@ description = "Local pipeline that turns shared Instagram reels and YouTube vide
 authors = [
     { name = "gqkd", email = "62448555+gqkd@users.noreply.github.com" }
 ]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "av<19",

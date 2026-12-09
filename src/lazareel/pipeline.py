@@ -174,13 +174,15 @@ class Pipeline:
         return summary
 
     def forget_closed(self, open_numbers: set[int], complete: bool) -> None:
-        """Active items whose issue was closed by hand stop counting (and stop blocking duplicates)."""
+        """Items whose issue was closed by hand stop counting (and stop blocking duplicates): active ones, and the
+        failed or unsupported ones the user gave up on, which would otherwise ask for attention forever."""
         if not complete:
             return
-        for item in self.state.items("active"):
-            if item.issue not in open_numbers:
-                self.state.update_item(item.issue, status="closed")
-                log.info("issue #%s: closed on GitHub, no longer tracked", item.issue)
+        for status in ("active", "failed", "unsupported"):
+            for item in self.state.items(status):
+                if item.issue not in open_numbers:
+                    self.state.update_item(item.issue, status="closed")
+                    log.info("issue #%s: closed on GitHub, no longer tracked", item.issue)
 
     def ingest(self, issue: dict[str, Any]) -> Item | None:
         number = issue["number"]

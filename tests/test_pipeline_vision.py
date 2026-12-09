@@ -180,3 +180,15 @@ def test_transcribe_only_the_issues_asked_for(tmp_path, monkeypatch):
     assert done == ["instagram_def"]
     assert state.get_step(1, "transcribe").status == "waiting" and state.get_step(2, "transcribe").status == "done"
     assert pipe.transcribe({99}) == 0
+
+
+def test_issues_closed_by_hand_are_archived(tmp_path):
+    pipe, state, gh = make(tmp_path)
+    for issue, status in ((2, "failed"), (3, "unsupported"), (4, "done"), (5, "failed")):
+        state.add_item(issue=issue, issue_url="u", issue_created_at="2026-01-01T00:00:00Z", label="altro", status=status)
+    pipe.forget_closed({5}, complete=True)
+    status = {i.issue: i.status for i in state.items()}
+    assert status == {1: "closed", 2: "closed", 3: "closed", 4: "done", 5: "failed"}
+    state.update_item(2, status="failed")
+    pipe.forget_closed(set(), complete=False)  # a truncated list of open issues proves nothing
+    assert state.get_item(2).status == "failed"

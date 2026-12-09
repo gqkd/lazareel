@@ -33,6 +33,7 @@ STEPS = ("download", "vision", "transcribe", "report", "publish")
 OPEN_LIMIT = 500
 LIGHT_STEPS = ("download", "vision", "report", "publish")
 GEMINI_PAUSE_KEY = "gemini_pause"  # settings key: {model: until} for the models whose quota is exhausted
+PAUSE_KEY = "paused"  # "1": automatic runs (cron) skip; set from the panel or with lazareel pause
 CLAUDE_PAUSE_KEY = "claude_pause"  # settings key: epoch seconds until which reports wait for the Claude usage limit
 SOFT_STEPS = ("vision",)  # after max attempts the item goes on without it instead of failing
 STEP_OUTPUTS = {

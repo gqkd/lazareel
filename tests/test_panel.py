@@ -1,0 +1,167 @@
+import http.client
+import json
+import threading
+from types import SimpleNamespace
+
+import pytest
+
+from lazareel import cron
+from lazareel.cron import BEGIN, END, effective_schedule, replace_block, validate_expr, validate_schedule
+from lazareel.panel import Panel, make_server
+from lazareel.pipeline import PAUSE_KEY
+from lazareel.state import State
+
+
+# cron expressions
+
+
+@pytest.mark.parametrize("expr", ["0 8-23 * * *", "0 3 * * *", "*/15 * * * 1-5", "30 2 1,15 * 0", "0  2 * * *"])
+def test_valid_expressions(expr):
+    assert validate_expr(expr) == " ".join(expr.split())
+
+
+@pytest.mark.parametrize("expr", [
+    "0 8 * *", "0 8 * * * *", "0 24 * * *", "60 1 * * *", "0 2 * * * ; rm -rf ~", "0 2 * * *\n* * * * * evil",
+    "0 2 % * *", "@reboot", "0 2 * * 8", "0 0 0 * *", "0 23-8 * * *", "*/0 * * * *", "0 2 * * mon", 5, None,
+])
+def test_invalid_expressions(expr):
+    with pytest.raises(ValueError):
+        validate_expr(expr)
+
+
+def test_validate_schedule():
+    assert validate_schedule({"collect": ["0 9 * * *"]}) == {"collect": ["0 9 * * *"], "transcribe": []}
+    for bad in ([], {"collect": "0 9 * * *"}, {"collect": ["0 9 * * *"] * 25}):
+        with pytest.raises(ValueError):
+            validate_schedule(bad)
+
+
+def test_replace_block_keeps_other_lines_and_old_headers():
+    old = "MAILTO=\"\"\n5 * * * * other job\n# >>> lazareel (managed, edit config.yaml then run: lazareel cron install) >>>\n0 2 * * * x\n# <<< lazareel <<<\n"
+    new = replace_block(old, f"{BEGIN}\n0 3 * * * y\n{END}")
+    assert new.count("lazareel <<<") == 1 and "0 2 * * * x" not in new and "5 * * * * other job" in new
+
+
+class FakeState:
+    def __init__(self, value=None):
+        self.value = value
+
+    def get_setting(self, key):
+        return self.value
+
+
+def test_effective_schedule_prefers_a_valid_panel_schedule():
+    cfg = SimpleNamespace(schedule_collect=("0 8 * * *",), schedule_transcribe=("0 2 * * *",))
+    assert effective_schedule(cfg, FakeState()) == ({"collect": ["0 8 * * *"], "transcribe": ["0 2 * * *"]}, "config")
+    saved = json.dumps({"collect": ["0 9 * * *"], "transcribe": []})
+    assert effective_schedule(cfg, FakeState(saved))[1] == "panel"
+    assert effective_schedule(cfg, FakeState('{"collect": ["bad"]}'))[1] == "config"
+
+
+# server
+
+
+class FakeProc:
+    def __init__(self):
+        self.pid = 1234
+        self.code = None
+
+    def poll(self):
+        return self.code
+
+
+@pytest.fixture
+def server(tmp_path):
+    cfg = SimpleNamespace(
+        data_dir=tmp_path, db_path=tmp_path / "s.db", logs_dir=tmp_path, report_language="it",
+        gemini_models=("model-a",), schedule_collect=("0 8 * * *",), schedule_transcribe=("0 2 * * *",),
+        vault_repo="someone/vault", vault_branch="main", vault_dir=tmp_path / "vault",
+    )
+    state = State(cfg.db_path)
+    state.add_item(issue=7, issue_url="https://github.com/someone/vault/issues/7", issue_created_at="2026-01-01T00:00:00Z",
+                   label="altro", platform="instagram", video_id="abc", canonical_url="c")
+    state.add_event("published", "<img src=x onerror=alert(1)> published", 7)
+    state.close()
+    launched, installed = [], []
+
+    def launcher(cfg, name, args, log_path):
+        launched.append((name, args))
+        log_path.write_text("hello")
+        return FakeProc()
+
+    panel = Panel(cfg, 0, launcher=launcher, install_cron=lambda cfg, state: installed.append(1))
+    httpd = make_server(panel)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    yield SimpleNamespace(panel=panel, port=panel.port, launched=launched, installed=installed, cfg=cfg)
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def call(srv, method, path, body=None, token=True, host=None):
+    conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=5)
+    headers = {"Host": host or f"127.0.0.1:{srv.port}"}
+    if token:
+        headers["X-Lazareel-Token"] = srv.panel.token if token is True else token
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        headers["Content-Type"] = "application/json"
+    conn.request(method, path, body=data, headers=headers)
+    resp = conn.getresponse()
+    payload = resp.read()
+    conn.close()
+    return resp.status, payload, resp
+
+
+def test_token_and_host_are_required(server):
+    assert call(server, "GET", "/api/state", token=False)[0] == 403
+    assert call(server, "GET", "/api/state", token="wrong")[0] == 403
+    assert call(server, "GET", "/api/state", host="evil.example:80")[0] == 403
+    assert call(server, "GET", "/", token=False, host="evil.example")[0] == 403
+    status, body, resp = call(server, "GET", "/", token=False)
+    assert status == 200 and b"panel.js" in body and "script-src 'self'" in resp.getheader("Content-Security-Policy")
+    assert call(server, "GET", "/api/state", host=f"localhost:{server.port}")[0] == 200
+
+
+def test_state_and_events_carry_text_as_data(server):
+    status, body, _ = call(server, "GET", "/api/state")
+    state = json.loads(body)
+    assert status == 200 and state["items"][0]["issue"] == 7 and state["last_event_id"] == 1
+    status, body, _ = call(server, "GET", "/api/events?after=0")
+    assert json.loads(body)[0]["message"].startswith("<img")  # raw text; the page renders it with textContent
+    assert call(server, "GET", "/api/events?after=x")[0] == 400
+
+
+def test_actions_need_post_and_valid_input(server):
+    assert call(server, "GET", "/api/action")[0] == 404
+    assert call(server, "POST", "/api/action", {"action": "nope"})[0] == 400
+    assert call(server, "POST", "/api/action", {"action": "retry", "issue": 99})[0] == 400
+    bad = {"action": "schedule", "schedule": {"collect": ["0 2 * * * ; rm -rf ~"]}}
+    assert call(server, "POST", "/api/action", bad)[0] == 400 and server.installed == []
+    good = {"action": "schedule", "schedule": {"collect": ["0 9 * * *"], "transcribe": ["30 1 * * *"]}}
+    status, body, _ = call(server, "POST", "/api/action", good)
+    assert status == 200 and server.installed == [1]
+    state = json.loads(call(server, "GET", "/api/state")[1])
+    assert state["schedule"] == {"collect": ["0 9 * * *"], "transcribe": ["30 1 * * *"]}
+    assert state["schedule_source"] == "panel"
+
+
+def test_jobs_start_once_and_pause_is_stored(server):
+    assert call(server, "POST", "/api/action", {"action": "collect"})[0] == 202
+    assert call(server, "POST", "/api/action", {"action": "collect"})[0] == 409  # still running
+    assert server.launched == [("collect", ["run", "--ignore-pause"])]
+    assert json.loads(call(server, "GET", "/api/log?job=collect")[1])["log"] == "hello"
+    assert call(server, "GET", "/api/log?job=../../etc/passwd")[0] == 400
+    assert call(server, "POST", "/api/action", {"action": "pause"})[0] == 200
+    assert State(server.cfg.db_path).get_setting(PAUSE_KEY) == "1"
+    assert json.loads(call(server, "GET", "/api/state")[1])["paused"] is True
+
+
+def test_body_limits(server):
+    conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
+    conn.request("POST", "/api/action", body=b"x" * 20000,
+                 headers={"Host": f"127.0.0.1:{server.port}", "X-Lazareel-Token": server.panel.token})
+    assert conn.getresponse().status == 400
+    conn.close()
+    assert call(server, "POST", "/api/action", ["not", "an", "object"])[0] == 400

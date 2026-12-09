@@ -14,7 +14,10 @@ from . import cron
 from .config import Config, load_config
 from .gh import GitHub
 from .locks import try_lock
-from .pipeline import CLAUDE_PAUSE_KEY, GEMINI_PAUSE_KEY, STEPS, Pipeline, claude_paused_until, gemini_pauses
+from .download import ytdlp_version
+from .pipeline import (
+    CLAUDE_PAUSE_KEY, GEMINI_PAUSE_KEY, PAUSE_KEY, STEPS, Pipeline, claude_paused_until, gemini_pauses,
+)
 from .state import State
 
 log = logging.getLogger("lazareel")
@@ -39,7 +42,14 @@ def make_pipeline(cfg: Config) -> Pipeline:
     return Pipeline(cfg, State(cfg.db_path), GitHub(cfg.vault_repo))
 
 
-def run_collect(cfg: Config) -> int:
+def paused(cfg: Config) -> bool:
+    return State(cfg.db_path).get_setting(PAUSE_KEY) == "1"
+
+
+def run_collect(cfg: Config, ignore_pause: bool = False) -> int:
+    if not ignore_pause and paused(cfg):
+        log.info("paused (lazareel resume or the panel turns it back on), skipping collect")
+        return 0
     with try_lock(cfg.locks_dir / "collect.lock") as acquired:
         if not acquired:
             log.info("collect already running, skipping")
@@ -53,10 +63,13 @@ def run_collect(cfg: Config) -> int:
 
 
 def cmd_run(cfg: Config, args: argparse.Namespace) -> int:
-    return run_collect(cfg)
+    return run_collect(cfg, ignore_pause=args.ignore_pause)
 
 
 def cmd_transcribe(cfg: Config, args: argparse.Namespace) -> int:
+    if not args.ignore_pause and paused(cfg):
+        log.info("paused (lazareel resume or the panel turns it back on), skipping transcription")
+        return 0
     with try_lock(cfg.locks_dir / "transcribe.lock") as acquired:
         if not acquired:
             log.info("transcription already running, skipping")
@@ -64,7 +77,7 @@ def cmd_transcribe(cfg: Config, args: argparse.Namespace) -> int:
         os.nice(19)
         done = make_pipeline(cfg).transcribe()
     if done:
-        run_collect(cfg)  # finish light steps for what was just transcribed (skips if collect is busy)
+        run_collect(cfg, ignore_pause=True)  # finish light steps for what was just transcribed (skips if busy)
     return 0
 
 
@@ -94,11 +107,19 @@ def cmd_status(cfg: Config, args: argparse.Namespace) -> int:
         errors = [f"{n}: {s.last_error}" for n, s in steps.items() if s.last_error and s.status == "failed"]
         for err in errors:
             print(f"{'':>7}! {err[:160]}")
-    print(f"\nwhisper queue: {waiting} item(s); scheduled at: {', '.join(cfg.schedule_transcribe) or 'never'}")
+    schedule, source = cron.effective_schedule(cfg, state)
+    print(f"\nwhisper queue: {waiting} item(s); scheduled at: {', '.join(schedule['transcribe']) or 'never'}")
     pauses = gemini_pauses(state)
     chain = " > ".join(f"{m} (paused until {time.strftime('%Y-%m-%d %H:%M', time.localtime(pauses[m]))})"
                        if m in pauses else m for m in cfg.gemini_models)
     print(f"Gemini models, in order: {chain}")
+    if state.get_setting(PAUSE_KEY) == "1":
+        print("PAUSED: cron runs are skipped (lazareel resume, or the panel, turns them back on)")
+    print(f"schedule ({source}): collect {', '.join(schedule['collect']) or 'never'}; "
+          f"transcribe {', '.join(schedule['transcribe']) or 'never'}")
+    version, age = ytdlp_version()
+    old = f" (released {age} days ago: consider updating it, see README)" if age is not None and age > 30 else ""
+    print(f"yt-dlp {version}{old}")
     claude_until = claude_paused_until(state)
     if claude_until:
         print(f"Claude usage limit: reports paused until {time.strftime('%Y-%m-%d %H:%M', time.localtime(claude_until))}")
@@ -141,7 +162,7 @@ def cmd_reprocess(cfg: Config, args: argparse.Namespace) -> int:
             return 1
     print(f"issue #{args.issue} reset from step '{args.from_step}'")
     if args.now:
-        return run_collect(cfg)
+        return run_collect(cfg, ignore_pause=True)
     print("it will be processed by the next run")
     return 0
 
@@ -175,12 +196,32 @@ def cmd_setup(cfg: Config, args: argparse.Namespace) -> int:
 
 
 def cmd_cron(cfg: Config, args: argparse.Namespace) -> int:
-    if args.action == "show":
-        print(cron.build_block(cfg))
-    else:
-        cron.install(cfg)
-        print("crontab updated:\n" + cron.build_block(cfg))
+    state = State(cfg.db_path)
+    schedule, source = cron.effective_schedule(cfg, state)
+    block = cron.build_block(cfg, schedule)
+    if args.action == "install":
+        cron.install(cfg, state)
+        print("crontab updated:")
+    print(f"# schedule from: {source}\n{block}")
     return 0
+
+
+def cmd_pause(cfg: Config, args: argparse.Namespace) -> int:
+    State(cfg.db_path).set_setting(PAUSE_KEY, "1")
+    print("paused: cron runs are skipped until lazareel resume (manual commands with --ignore-pause still work)")
+    return 0
+
+
+def cmd_resume(cfg: Config, args: argparse.Namespace) -> int:
+    State(cfg.db_path).set_setting(PAUSE_KEY, "0")
+    print("resumed: cron runs work again")
+    return 0
+
+
+def cmd_serve(cfg: Config, args: argparse.Namespace) -> int:
+    from .panel import serve
+
+    return serve(cfg, args.port)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -188,8 +229,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, help="path to config.yaml (default: $LAZAREEL_CONFIG or ./config.yaml)")
     parser.add_argument("-v", "--verbose", action="store_true")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("run", help="collect: light steps for every open issue")
-    sub.add_parser("transcribe", help="heavy pass: whisper on the queued items, then collect")
+    p_run = sub.add_parser("run", help="collect: light steps for every open issue")
+    p_run.add_argument("--ignore-pause", action="store_true", help="run even if paused")
+    p_tr = sub.add_parser("transcribe", help="heavy pass: whisper on the queued items, then collect")
+    p_tr.add_argument("--ignore-pause", action="store_true", help="run even if paused")
+    sub.add_parser("pause", help="stop automatic (cron) runs until lazareel resume")
+    sub.add_parser("resume", help="let automatic (cron) runs work again")
+    p_serve = sub.add_parser("serve", help="local control panel on 127.0.0.1")
+    p_serve.add_argument("--port", type=int, default=8765)
     p_status = sub.add_parser("status", help="show items, steps and recent events")
     p_status.add_argument("--events", type=int, default=10, help="how many recent events to show")
     p_retry = sub.add_parser("retry", help="re-arm a failed issue")
@@ -217,5 +264,8 @@ def main(argv: list[str] | None = None) -> int:
         "resume-claude": cmd_resume_claude,
         "setup": cmd_setup,
         "cron": cmd_cron,
+        "pause": cmd_pause,
+        "resume": cmd_resume,
+        "serve": cmd_serve,
     }[args.command]
     return handler(cfg, args)

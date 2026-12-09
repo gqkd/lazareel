@@ -170,3 +170,17 @@ def download(ref: VideoRef, item_dir: Path, cfg: Config) -> dict[str, Any]:
     }
     (item_dir / "download.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
     return result
+
+
+def ytdlp_version() -> tuple[str, int | None]:
+    """yt-dlp version and its age in days (versions are dates). Instagram and YouTube change often: an old
+    yt-dlp is the first suspect when downloads start failing."""
+    from datetime import datetime
+
+    from yt_dlp.version import __version__
+
+    try:
+        released = datetime.strptime(__version__[:10], "%Y.%m.%d")
+    except ValueError:
+        return __version__, None
+    return __version__, (datetime.now() - released).days

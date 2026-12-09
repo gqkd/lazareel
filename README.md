@@ -38,7 +38,7 @@ cp config.example.yaml config.yaml     # set vault.repo, and review the rest
 cp .env.example .env                   # set GEMINI_API_KEY
 gh repo create <you>/lazareel-vault --private
 uv run lazareel setup                  # data dir, labels in the vault, local clone of the vault
-uv run lazareel cron install           # hourly collect 08-23 and at 03:00, whisper at 02:00
+uv run lazareel cron install           # hourly collect 08-23 and at 03:00
 ```
 
 Then set up the phone: [docs/android-http-shortcuts.md](docs/android-http-shortcuts.md). Without a phone, any Issue you open in the vault with a link in its body works the same.
@@ -48,7 +48,7 @@ Then set up the phone: [docs/android-http-shortcuts.md](docs/android-http-shortc
 | Command | What it does |
 |---|---|
 | `lazareel run` | Collect: new Issues, download, vision, transcript, report, publish. What cron runs every hour. |
-| `lazareel transcribe [--issue N]` | The heavy pass: faster-whisper on the queued videos (long videos without subtitles), or only on Issue N, then collect. Cron runs it at night over the whole queue. |
+| `lazareel transcribe [--issue N]` | The heavy pass: faster-whisper on the queued videos (long videos without subtitles), or only on Issue N, then collect. The panel runs it one reel at a time; by default cron does not run it. |
 | `lazareel serve [--port N]` | The control panel (below), on `panel.port` (8642) unless `--port` says otherwise. |
 | `lazareel status [--events N]` | Items and their steps, whisper queue, pauses, schedule, yt-dlp version, recent events. |
 | `lazareel retry <issue>` | Re-arm an Issue that failed. |
@@ -66,7 +66,7 @@ Run them with `uv run lazareel ...` from the project directory, or with `--confi
 
 - **Your reels**, grouped by what they need: the ones waiting for you (a whisper transcription to start, a failure to retry), the ones in progress, the ready ones, and the duplicates and closed Issues folded away. Each row says in words what is happening.
 - **A card for each reel**: the five steps (download, video analysis, transcript, research and report, publishing), each with what it does, its state, what it produced (model, time, web calls, transcript source) and, when it failed, the error in plain words with the technical details underneath. Links to the report, the original video and the Issue.
-- **Transcribe, one reel at a time.** Whisper is heavy, so the panel never starts it for the whole queue: each waiting reel has its own **Transcribe** button. Only one transcription runs at a time; the nightly cron pass still goes over the whole queue.
+- **Transcribe, one reel at a time.** Whisper is heavy, so the panel never starts it for the whole queue: each waiting reel has its own **Transcribe** button. Only one transcription runs at a time. By default nothing starts whisper by itself; `schedule.transcribe` (for example `"0 2 * * *"`) adds a nightly pass over the whole queue.
 - **How lazareel is doing**: automatic runs (pause and resume), the Gemini models and their quota pauses, the Claude usage limit, the whisper queue, the yt-dlp version, notifications.
 - **Schedule** in words, with an editor for the usual cases (every hour between two hours, extra hours, a nightly transcription) and the raw cron expressions under "Advanced". It is validated and written to your crontab; "back to config.yaml" drops the override.
 - **What happened**: the recent events, each linked to its reel.
@@ -80,7 +80,7 @@ The panel listens on 127.0.0.1 only, answers only to `localhost` and `127.0.0.1`
 - **State:** SQLite in `<data_dir>/state.db`. Every step of every Issue is recorded: finished steps are never redone, failed ones are retried up to `retries.max_attempts`, then the Issue gets a comment with the error and the `failed` label and stays open (`lazareel retry` re-arms it). Comments carry hidden markers, so a crash never produces double comments. Locks keep runs from overlapping.
 - **Download:** yt-dlp, up to 720p, caption and metadata, subtitles when YouTube has them. Carousels are processed element by element. Videos stay in `<data_dir>/items`, never in a repository.
 - **Vision:** videos up to `vision.max_duration_s` (300 s) go to Gemini, which returns the transcript, a timeline of what is shown on screen tied to what is said, the entities (repositories, URLs, tools, commands) and the key frames, extracted with ffmpeg. The models of `vision.gemini_models` are tried in order on the same upload when one is out of quota or overloaded; a model whose daily quota ran out is paused until the reset. Uploads are deleted from Gemini right after.
-- **Transcript:** manual subtitles first, then automatic subtitles in the original language, then Gemini's transcript; only long videos without subtitles go to faster-whisper (CPU, at night or from the panel).
+- **Transcript:** manual subtitles first, then automatic subtitles in the original language, then Gemini's transcript; only long videos without subtitles go to faster-whisper (CPU, started from the panel, or at night if you schedule it).
 - **Report:** one `claude -p` session (see below), then Python writes `report.md`. The step fails if no web call worked, so the "verified sources" cannot be invented.
 - **Publish:** one commit per item in the vault, `INDEX.md` regenerated, a comment on the Issue with the link, Issue closed.
 
@@ -95,7 +95,7 @@ The panel listens on 127.0.0.1 only, answers only to `localhost` and `127.0.0.1`
 
 ## Limits
 
-- Cron runs only while WSL is running. Whatever is still open is picked up at the next run, but the night jobs (whisper at 02:00, collect at 03:00) do nothing if the PC or WSL is off.
+- Cron runs only while WSL is running. Whatever is still open is picked up at the next run, but the night collect at 03:00 does nothing if the PC or WSL is off.
 - The Gemini free tier has a small daily quota per model and frequent "high demand" errors, and failed requests count against the quota. The model chain and the pauses soften this; videos with audio fall back to whisper after repeated failures.
 - `gemini-3.5-flash-lite` (first in the default chain) sometimes drifts on timestamps, which can make a key frame miss its moment. The content of the analysis is not affected.
 - Instagram may start asking for a login. A cookies file of a secondary account (`LAZAREEL_COOKIES_FILE`) is supported but has not been needed so far.

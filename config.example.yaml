@@ -59,8 +59,8 @@ schedule:                            # cron expressions; apply with: lazareel cr
   collect:                           # light steps: new issues, download, subtitles, Gemini, report, publish
     - "0 8-23 * * *"
     - "0 3 * * *"
-  transcribe:                        # heavy step: faster-whisper on the queued videos
-    - "0 2 * * *"
+  transcribe: []                     # heavy step, faster-whisper: empty = only from the panel, one reel at a time
+                                     # (for a nightly pass over the whole queue: ["0 2 * * *"])
 
 panel:
   port: 8642                         # lazareel serve: http://localhost:<port>/ (127.0.0.1 only)

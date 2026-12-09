@@ -58,7 +58,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "schedule": {
         "collect": ["0 8-23 * * *", "0 3 * * *"],
-        "transcribe": ["0 2 * * *"],
+        "transcribe": [],  # whisper only from the panel (Transcribe on each reel); e.g. ["0 2 * * *"] for nightly
     },
     "panel": {
         "port": 8642,  # lazareel serve listens on 127.0.0.1:<port>

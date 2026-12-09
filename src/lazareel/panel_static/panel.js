@@ -85,7 +85,7 @@ const STRINGS = {
     nowUnsupported: "Nella Issue non c'è un link Instagram o YouTube che lazareel riconosce. Correggi il testo della Issue su GitHub, poi premi Riprova.",
     nowDuplicate: (n) => `Questo video era già stato elaborato nella Issue #${n}: questa Issue è stata chiusa come doppione.`,
     openOther: (n) => `Apri la scheda #${n}`,
-    nowClosed: "La Issue è stata chiusa a mano su GitHub, quindi lazareel non la segue più. Riaprila su GitHub per riprendere.",
+    nowClosed: "La Issue è stata chiusa a mano su GitHub, quindi lazareel non la segue più. Per riprenderla, riaprila su GitHub e premi Riprova.",
     nowWaitWhisper: "Aspetta la trascrizione. Whisper gira sul tuo PC e lo tiene occupato per qualche minuto: avviala quando ti va bene.",
     nowWorking: (step) => `In lavorazione: il prossimo passo è ${step}. Avanza da solo a ogni controllo, oppure premi Controlla nuovi reel.`,
     nowRunning: (step) => `Sta lavorando adesso: ${step}.`,
@@ -127,7 +127,7 @@ const STRINGS = {
     schedTitle: "Orari automatici",
     schedCollect: "Controllo nuovi reel", schedTranscribe: "Trascrizione dei reel in coda",
     everyHour: (a, b) => `ogni ora dalle ${a} alle ${b}`,
-    atHours: (hours) => hours.map((h) => `alle ${h}`).join(" e "),
+    atHours: (hours) => listJoin(hours.map((h) => `alle ${h}`), " e "),
     daily: (hm) => `ogni giorno alle ${hm}`,
     never: "mai, solo a mano", custom: "orari personalizzati",
     sourcePanel: "Orari scelti da questa pagina.", sourceConfig: "Orari presi da config.yaml.",
@@ -228,7 +228,7 @@ const STRINGS = {
     nowUnsupported: "The Issue has no Instagram or YouTube link lazareel recognises. Fix the Issue text on GitHub, then press Retry.",
     nowDuplicate: (n) => `This video was already processed in Issue #${n}: this Issue was closed as a duplicate.`,
     openOther: (n) => `Open card #${n}`,
-    nowClosed: "The Issue was closed by hand on GitHub, so lazareel no longer follows it. Reopen it on GitHub to resume.",
+    nowClosed: "The Issue was closed by hand on GitHub, so lazareel no longer follows it. To resume it, reopen it on GitHub and press Retry.",
     nowWaitWhisper: "Waiting for the transcription. Whisper runs on your PC and keeps it busy for a few minutes: start it when it suits you.",
     nowWorking: (step) => `In progress: the next step is ${step}. It moves on by itself at every check, or press Check for new reels.`,
     nowRunning: (step) => `Working on it now: ${step}.`,
@@ -270,7 +270,7 @@ const STRINGS = {
     schedTitle: "Schedule",
     schedCollect: "Check for new reels", schedTranscribe: "Transcription of queued reels",
     everyHour: (a, b) => `every hour from ${a} to ${b}`,
-    atHours: (hours) => `at ${hours.join(", ")}`,
+    atHours: (hours) => `at ${listJoin(hours.map(String), " and ")}`,
     daily: (hm) => `every day at ${hm}`,
     never: "never, only by hand", custom: "custom times",
     sourcePanel: "Times chosen on this page.", sourceConfig: "Times from config.yaml.",
@@ -378,6 +378,10 @@ function linkButton(label, href, { kind = "", iconName = "" } = {}) {
 }
 
 function pad(n) { return String(n).padStart(2, "0"); }
+
+function listJoin(items, last) {
+  return items.length > 1 ? `${items.slice(0, -1).join(", ")}${last}${items[items.length - 1]}` : items.join("");
+}
 
 function dayStart(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
 
@@ -700,6 +704,7 @@ function nowBox(item, state) {
     actions.push(linkButton(S.openOther(item.duplicate_of), `#reel=${item.duplicate_of}`, { iconName: "chevron" }));
   } else if (item.status === "closed") {
     text = S.nowClosed;
+    actions.push(retryButton(item));
   } else if (info.whisper) {
     text = S.nowWaitWhisper;
     actions.push(transcribeButton(item, state, "primary"));
@@ -906,14 +911,14 @@ function describeCollect(exprs) {
   const parts = [];
   if (f.range) parts.push(S.everyHour(f.range[0], f.range[1]));
   if (f.extra.length) parts.push(S.atHours(f.extra));
-  return parts.join(S.and);
+  return parts.join(f.extra.length > 1 ? ", " : S.and);
 }
 
 function describeTranscribe(exprs) {
   if (!exprs.length) return S.never;
   const f = parseFriendly({ collect: [], transcribe: exprs });
   if (!f) return `${S.custom} (${exprs.join("; ")})`;
-  return S.daily(`${f.whisper[0]}:${pad(f.whisper[1])}`);
+  return S.daily(`${pad(f.whisper[0])}:${pad(f.whisper[1])}`);
 }
 
 function renderSchedule(state) {

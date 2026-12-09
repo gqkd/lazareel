@@ -192,3 +192,26 @@ def test_issues_closed_by_hand_are_archived(tmp_path):
     state.update_item(2, status="failed")
     pipe.forget_closed(set(), complete=False)  # a truncated list of open issues proves nothing
     assert state.get_item(2).status == "failed"
+
+
+def test_a_reopened_issue_is_taken_up_again(tmp_path):
+    pipe, state, gh = make(tmp_path)
+    pipe.cfg.labels, pipe.cfg.default_label = {"altro": None}, "altro"
+    state.set_step(1, "vision", "failed", error="boom", add_attempt=True)
+    state.update_item(1, status="closed")
+    issue = {"number": 1, "title": "", "body": "https://www.instagram.com/reel/abc/", "labels": [],
+             "url": "u", "createdAt": "2026-01-01T00:00:00Z"}
+    item = pipe.ingest(issue)
+    assert item.status == "active" and state.get_step(1, "vision").status == "pending"
+    assert state.get_step(1, "download").status == "done"  # finished steps are kept
+    # an issue that had no usable link is read again from its (edited) text
+    state.add_item(issue=2, issue_url="u", issue_created_at="2026-01-01T00:00:00Z", label="altro", status="closed")
+    item = pipe.ingest({**issue, "number": 2, "body": "now with a link https://www.instagram.com/reel/DgTestReel1/"})
+    assert item.status == "active" and item.video_id == "DgTestReel1"
+
+
+def test_retry_rereads_an_item_without_a_video(tmp_path):
+    pipe, state, gh = make(tmp_path)
+    gh.remove_label = lambda number, label: None
+    state.add_item(issue=2, issue_url="u", issue_created_at="2026-01-01T00:00:00Z", label="altro", status="closed")
+    assert pipe.retry(2) and state.get_item(2) is None

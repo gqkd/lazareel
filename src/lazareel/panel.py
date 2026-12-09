@@ -245,6 +245,7 @@ class Panel:
             if job and job.proc.poll() is None:
                 return 409, {"error": f"{name} is already running", "busy": name}
             log_path = self.cfg.logs_dir / f"panel-{name}.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
             proc = self.launcher(self.cfg, name, job_args(name, issue), log_path)
             self.jobs[name] = Job(name, proc, log_path, time.time(), issue)
         log.info("panel: started %s%s (pid %s)", name, f" #{issue}" if issue else "", proc.pid)
@@ -372,7 +373,11 @@ def make_handler(panel: Panel) -> type[BaseHTTPRequestHandler]:
                 return self.json(400, {"error": "bad json"})
             if not isinstance(body, dict):
                 return self.json(400, {"error": "bad json"})
-            code, data = panel.action(body)
+            try:
+                code, data = panel.action(body)
+            except Exception as exc:  # noqa: BLE001  the page shows the error instead of a dropped connection
+                log.exception("panel: action %s failed", body.get("action"))
+                code, data = 500, {"error": f"{type(exc).__name__}: {exc}"[:500]}
             self.json(code, data)
 
     return Handler

@@ -188,6 +188,14 @@ class Pipeline:
         number = issue["number"]
         label = self.pick_label(issue)
         item = self.state.get_item(number)
+        if item and item.status == "closed":  # closed by hand, then reopened: take it up again
+            log.info("issue #%s: reopened on GitHub, tracked again", number)
+            if item.platform:
+                self.state.reset_for_retry(number)
+                item = self.state.get_item(number)
+            else:
+                self.state.delete_item(number)  # no video found last time: read the (edited) text again
+                item = None
         if item:
             if item.status == "active" and item.label != label:
                 self.state.update_item(number, label=label)
@@ -446,8 +454,8 @@ class Pipeline:
         item = self.state.get_item(issue)
         if not item:
             return False
-        if item.status == "unsupported":
-            self.state.delete_item(issue)  # re-ingest from the (edited) issue text
+        if not item.platform:
+            self.state.delete_item(issue)  # no video found: re-ingest from the (edited) issue text
         else:
             self.state.reset_for_retry(issue)
         try:

@@ -213,6 +213,15 @@ def test_jobs_start_once_and_pause_is_stored(server):
     assert json.loads(call(server, "GET", "/api/state")[1])["paused"] is True
 
 
+def test_a_failing_action_answers_with_its_error(server):
+    def broken(*args):
+        raise OSError("disk full")
+
+    server.panel.launcher = broken
+    status, body, _ = call(server, "POST", "/api/action", {"action": "collect"})
+    assert status == 500 and "disk full" in json.loads(body)["error"]
+
+
 def test_body_limits(server):
     conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
     conn.request("POST", "/api/action", body=b"x" * 20000,

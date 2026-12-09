@@ -215,7 +215,7 @@ function renderItems(state) {
     const report = item.report_url ? el("a", { href: item.report_url }, S.open) : el("span", { class: "muted" }, "-");
     const retry = item.status === "failed" ? el("button", { onclick: () => act({ action: "retry", issue: item.issue }) }, S.retry) : el("span");
     return el("tr", {}, el("td", {}, issue), el("td", {}, item.label || ""), el("td", {}, what), el("td", {}, item.status),
-      el("td", {}, ...steps), el("td", {}, report), el("td", {}, retry));
+      el("td", { class: "steps" }, ...steps), el("td", {}, report), el("td", {}, retry));
   });
   table.replaceChildren(head, ...rows);
 }

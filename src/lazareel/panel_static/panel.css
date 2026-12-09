@@ -43,3 +43,4 @@ label { font-size: .85rem; font-weight: 600; }
 .log { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .6rem; max-height: 260px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
 .title { font-weight: 600; } .verdict { color: var(--muted); }
 a { color: var(--accent); }
+td.steps { white-space: nowrap; }

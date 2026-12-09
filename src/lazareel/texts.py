@@ -32,7 +32,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "rep_adapted_experiment": "Esperimento minimo sui miei progetti",
         "rep_adaptation": "Adattamento ai miei progetti",
         "rep_sources": "Fonti",
-        "rep_unverified": "non aperta durante la ricerca",
+        "rep_unverified": "non trovata durante la ricerca",
+        "rep_search_only": "vista solo nei risultati di ricerca",
         "rep_no_context": (
             "Nessun `context.md`: copia `context.example.md` in `context.md`, descrivi i tuoi progetti e rigenera "
             "il report con `lazareel reprocess <issue> --from report`."
@@ -103,7 +104,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "rep_adapted_experiment": "Minimal experiment on my projects",
         "rep_adaptation": "Fit with my projects",
         "rep_sources": "Sources",
-        "rep_unverified": "not opened during the research",
+        "rep_unverified": "not found during the research",
+        "rep_search_only": "seen only in search results",
         "rep_no_context": (
             "No `context.md`: copy `context.example.md` to `context.md`, describe your projects and regenerate the "
             "report with `lazareel reprocess <issue> --from report`."

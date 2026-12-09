@@ -160,6 +160,13 @@ RESEARCH = {
 }
 
 
+def test_sources_opened_seen_in_search_or_not_found():
+    seen = {"github.com/strands-agents/box", "nowhere.example/x"}
+    out = render_report(RESEARCH, None, DL, "training", "it", seen, "m", fetched={"github.com/strands-agents/box"})
+    assert "[Repo](https://github.com/strands-agents/box)\n" in out
+    assert "[Made up](https://nowhere.example/x) (vista solo nei risultati di ricerca)" in out
+
+
 def test_render_report_sections_sources_and_missing_context():
     out = render_report(RESEARCH, None, DL, "training", "it", {"github.com/strands-agents/box"}, "m")
     for heading in ("Sunto", "Fonti verificate", "Recensioni e discussioni", "Alternative", "Giudizio", "Azioni",
@@ -167,7 +174,7 @@ def test_render_report_sections_sources_and_missing_context():
         assert f"## {heading}\n" in out
     assert out.startswith("# Strands Box, sandbox\n")
     assert "[Repo](https://github.com/strands-agents/box)\n" in out
-    assert "[Made up](https://nowhere.example/x) (non aperta durante la ricerca)" in out
+    assert "[Made up](https://nowhere.example/x) (non trovata durante la ricerca)" in out
     assert "javascript:" not in out and "context.example.md" in out
     adapted = render_report(RESEARCH, {"adaptation": "Fit", "adapted_experiment": "Exp"}, DL, "training", "it",
                             set(), "m")
@@ -250,6 +257,11 @@ def item_for(tmp_path, label="training"):
     return item, item_dir
 
 
+@pytest.fixture(autouse=True)
+def account_terms(monkeypatch):
+    monkeypatch.setattr(report, "private_terms", lambda extra: [*extra, "jane.doe@corp.example", "jane.doe"])
+
+
 def test_generate_report_two_phases(tmp_path, monkeypatch):
     cfg = make_cfg(tmp_path, context="MY PRIVATE PROJECT CARD")
     run, calls = fake_claude(adapt={"adaptation": "Fit", "adapted_experiment": "Exp"})
@@ -283,6 +295,16 @@ def test_no_working_web_call_fails(tmp_path, monkeypatch):
     with pytest.raises(ReportError) as exc:
         report.generate_report(item, item_dir, DL, make_cfg(tmp_path))
     assert exc.value.transient and not (item_dir / "report.md").exists()
+
+
+def test_no_account_email_refuses_the_research(tmp_path, monkeypatch):
+    run, calls = fake_claude()
+    monkeypatch.setattr(report, "run_claude", run)
+    monkeypatch.setattr(report, "private_terms", lambda extra: ["secret-project", "janed"])
+    item, item_dir = item_for(tmp_path)
+    with pytest.raises(ReportError) as exc:
+        report.generate_report(item, item_dir, DL, make_cfg(tmp_path))
+    assert not exc.value.transient and calls == []
 
 
 def test_guard_that_did_not_run_fails(tmp_path, monkeypatch):

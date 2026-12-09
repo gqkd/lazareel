@@ -181,11 +181,16 @@ class ClaudeRun:
     def cost(self) -> float:
         return float(self.result.get("total_cost_usd") or 0)
 
+    def urls_fetched(self) -> set[str]:
+        """Pages actually opened with WebFetch."""
+        return {
+            norm_url(c["input"]["url"]) for c in self.calls
+            if c["name"] == "WebFetch" and c["ok"] and isinstance(c["input"].get("url"), str)
+        }
+
     def urls_seen(self) -> set[str]:
-        urls = set()
-        for c in self.calls:
-            if c["name"] == "WebFetch" and c["ok"] and isinstance(c["input"].get("url"), str):
-                urls.add(norm_url(c["input"]["url"]))
+        """Pages opened, plus every URL that appeared in a search result or a fetched page."""
+        urls = self.urls_fetched()
         for text in self.texts:
             urls.update(norm_url(u) for u in URL_RE.findall(text))
         return urls
@@ -397,8 +402,10 @@ def one_line(text: Any, limit: int) -> str:
 
 def render_report(
     research: dict[str, Any], adaptation: dict[str, Any] | None, dl: dict[str, Any], label: str, lang: str,
-    seen: set[str], model: str | None,
+    seen: set[str], model: str | None, fetched: set[str] | None = None,
 ) -> str:
+    """seen: URLs that appeared in the research (search results or pages); fetched: pages actually opened.
+    A source neither opened nor seen is marked as not found, one only seen in search results as such."""
     def section(key: str, body: str) -> list[str]:
         return [f"## {t(lang, key)}", "", body or "-", ""]
 
@@ -429,7 +436,13 @@ def render_report(
         url = str(src.get("url") or "").strip()
         if not url.startswith(("http://", "https://")) or any(c in url for c in " <>()"):
             continue
-        mark = "" if norm_url(url) in seen else f" ({t(lang, 'rep_unverified')})"
+        key = norm_url(url)
+        if fetched is not None and key in fetched:
+            mark = ""
+        elif key in seen:
+            mark = f" ({t(lang, 'rep_search_only')})" if fetched is not None else ""
+        else:
+            mark = f" ({t(lang, 'rep_unverified')})"
         sources.append(f"- [{one_line(src.get('title') or url, 150)}]({url}){mark}")
     lines += section("rep_sources", "\n".join(sources))
     lines += ["---", "", t(lang, "rep_footer", model=model or "claude", date=time.strftime("%Y-%m-%d")), ""]
@@ -459,8 +472,11 @@ def generate_report(item: Item, item_dir: Path, dl: dict[str, Any], cfg: Config)
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     system = system_prompt(cfg)
+    terms = private_terms(cfg.report_private_terms)
+    if not any("@" in term for term in terms):  # the account file moved or changed shape: the guard would pass all
+        raise ReportError("the privacy guard found no account email (~/.claude.json): refusing to run the research")
     terms_file = cfg.data_dir / "guard_terms.json"
-    terms_file.write_text(json.dumps(private_terms(cfg.report_private_terms)))
+    terms_file.write_text(json.dumps(terms))
     terms_file.chmod(0o600)
     guard_log = logs / "guard.jsonl"
     settings = guard_settings(write_guard(work, terms_file, guard_log))
@@ -494,7 +510,7 @@ def generate_report(item: Item, item_dir: Path, dl: dict[str, Any], cfg: Config)
 
     model = r1.init.get("model")
     (item_dir / "report.md").write_text(
-        render_report(research, adaptation, dl, item.label, lang, r1.urls_seen(), model)
+        render_report(research, adaptation, dl, item.label, lang, r1.urls_seen(), model, r1.urls_fetched())
     )
     info = {
         "title": one_line(research.get("title"), 120),

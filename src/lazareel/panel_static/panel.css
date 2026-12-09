@@ -174,3 +174,26 @@ textarea { width: 100%; font: 12.5px/1.45 ui-monospace, "Cascadia Mono", Menlo, 
 .events li.new { animation: flash 2.4s ease-out; }
 @keyframes flash { from { background: var(--accent-soft); } to { background: transparent; } }
 .events a { font-size: .85rem; }
+
+/* report reader */
+.report-nav { display: flex; gap: .25rem; flex-wrap: wrap; margin: -.25rem 0 .5rem -.4rem; }
+.report-github { display: grid; gap: .4rem; justify-items: start; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.report-github .hint { max-width: 70ch; }
+.prose { max-width: 72ch; line-height: 1.6; overflow-wrap: anywhere; }
+.prose h2 { font-size: 1.4rem; margin: .25rem 0 .75rem; letter-spacing: -0.015em; }
+.prose h3 { font-size: 1.12rem; margin: 1.75rem 0 .5rem; }
+.prose h4, .prose h5, .prose h6 { font-size: 1rem; margin: 1.25rem 0 .4rem; }
+.prose p { margin: .6rem 0; }
+.prose ul, .prose ol { margin: .5rem 0; padding-left: 1.4rem; }
+.prose li { margin: .3rem 0; }
+.prose li > ul, .prose li > ol { margin: .25rem 0; }
+.prose li::marker { color: var(--muted); }
+.prose code { font: .88em/1.4 ui-monospace, "Cascadia Mono", Menlo, monospace; background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; padding: .05em .3em; }
+.prose pre.code { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-s); padding: .7rem .8rem; overflow-x: auto; }
+.prose pre.code code { border: 0; padding: 0; background: none; }
+.prose hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
+.prose blockquote { margin: .75rem 0; padding: .5rem .9rem; background: var(--surface-2); border-radius: var(--radius-s); color: var(--ink-2); }
+.prose strong { font-weight: 650; }
+.prose table { border-collapse: collapse; margin: .75rem 0; font-size: .92rem; }
+.prose th, .prose td { border: 1px solid var(--line); padding: .35rem .55rem; text-align: left; vertical-align: top; }
+.prose .table-wrap { overflow-x: auto; }

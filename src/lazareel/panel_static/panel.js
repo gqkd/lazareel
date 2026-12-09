@@ -78,6 +78,9 @@ const STRINGS = {
     failedRetry: (n, m) => `Tentativo ${n} di ${m} non riuscito: riprova da solo al prossimo controllo.`,
     failedFinal: (m) => `Non riuscito dopo ${m} tentativi. Quando il problema è risolto, premi Riprova.`,
     tech: "Dettagli tecnici",
+    backToCard: "Torna alla scheda", openGithub: "Apri su GitHub", reportLoading: "Carico il report…",
+    githubHint: "La vault è privata: su GitHub il report si apre solo se in questo browser hai fatto l'accesso con l'account che la possiede, altrimenti GitHub mostra 404.",
+    reportMissing: "Questo report non è nella copia locale della vault.", reportTruncated: "Il report è molto lungo: qui ne vedi solo l'inizio, il resto è su GitHub.",
     back: "Tutti i reel", stepsTitle: "I passi", sourceVideo: "Video originale", issueOnGithub: "Issue su GitHub",
     notFound: "Questo reel non c'è: forse la Issue è stata tolta.",
     nowDone: "Il report è pronto.",
@@ -221,6 +224,9 @@ const STRINGS = {
     failedRetry: (n, m) => `Attempt ${n} of ${m} failed: retried by itself at the next check.`,
     failedFinal: (m) => `Failed after ${m} attempts. Once the problem is solved, press Retry.`,
     tech: "Technical details",
+    backToCard: "Back to the card", openGithub: "Open on GitHub", reportLoading: "Loading the report…",
+    githubHint: "The vault is private: GitHub shows the report only if this browser is logged in with the account that owns it, otherwise it shows 404.",
+    reportMissing: "This report is not in the local copy of the vault.", reportTruncated: "The report is very long: only its beginning is shown here, the rest is on GitHub.",
     back: "All reels", stepsTitle: "Steps", sourceVideo: "Original video", issueOnGithub: "Issue on GitHub",
     notFound: "This reel is not here: maybe its Issue was removed.",
     nowDone: "The report is ready.",
@@ -428,11 +434,11 @@ function capitalize(text) { return text ? text.charAt(0).toUpperCase() + text.sl
 function readHash() {
   const found = location.hash.match(/token=([A-Za-z0-9_-]+)/);
   if (found) {
-    sessionStorage.setItem("lazareel-token", found[1]);
-    const reel = location.hash.match(/reel=(\d+)/);
-    history.replaceState(null, "", location.pathname + (reel ? `#reel=${reel[1]}` : ""));
+    localStorage.setItem("lazareel-token", found[1]);  // kept in this browser: later visits need no link
+    const view = location.hash.match(/(reel|report)=(\d+)/);
+    history.replaceState(null, "", location.pathname + (view ? `#${view[1]}=${view[2]}` : ""));
   }
-  token = sessionStorage.getItem("lazareel-token") || "";
+  token = localStorage.getItem("lazareel-token") || sessionStorage.getItem("lazareel-token") || "";
 }
 
 class ApiError extends Error {
@@ -614,7 +620,7 @@ function reelRow(item, state) {
   const actions = el("div", { class: "reel-actions" });
   if (info.whisper) actions.append(transcribeButton(item, state));
   if (item.status === "failed" || item.status === "unsupported") actions.append(retryButton(item));
-  if (item.report_url) actions.append(linkButton(S.readReport, item.report_url, { kind: "small quiet", iconName: "doc" }));
+  if (item.report_url) actions.append(linkButton(S.readReport, `#report=${item.issue}`, { kind: "small quiet", iconName: "doc" }));
   return el("li", { class: "reel" }, main, actions);
 }
 
@@ -692,7 +698,10 @@ function nowBox(item, state) {
   const actions = [];
   if (item.status === "done") {
     text = S.nowDone;
-    if (item.report_url) actions.push(linkButton(S.readReport, item.report_url, { kind: "primary", iconName: "doc" }));
+    if (item.report_url) {
+      actions.push(linkButton(S.readReport, `#report=${item.issue}`, { kind: "primary", iconName: "doc" }));
+      actions.push(linkButton(S.openGithub, item.report_url, { kind: "quiet", iconName: "external" }));
+    }
   } else if (item.status === "failed") {
     text = S.nowFailed(stepName(failedStep(item)));
     actions.push(retryButton(item, "primary"));
@@ -750,20 +759,191 @@ function renderCard(item, state) {
 }
 
 function route() {
-  const m = location.hash.match(/^#reel=(\d+)$/);
-  return m ? Number(m[1]) : null;
+  const m = location.hash.match(/^#(reel|report)=(\d+)$/);
+  return m ? { kind: m[1], issue: Number(m[2]) } : { kind: "list", issue: null };
 }
 
 function renderView(state, force = false) {
-  const reel = route();
-  const item = reel === null ? null : state.items.find((i) => i.issue === reel);
-  const sig = JSON.stringify([reel, item || state.items, state.transcribing, state.jobs.transcribe && state.jobs.transcribe.running,
+  const r = route();
+  const item = r.issue === null ? null : state.items.find((i) => i.issue === r.issue);
+  if (r.kind === "report") {
+    const sig = JSON.stringify([r, item && item.report_url, S.locale, reports.has(r.issue)]);
+    if (!force && sig === viewSig) return;
+    viewSig = sig;
+    $("view").replaceChildren(renderReport(r.issue, item));
+    return;
+  }
+  const sig = JSON.stringify([r, item || state.items, state.transcribing, state.jobs.transcribe && state.jobs.transcribe.running,
     state.claude_paused_until, state.next_runs.transcribe, S.locale, new Date().getDate()]);
   if (!force && sig === viewSig) return;
   viewSig = sig;
   const open = new Set([...document.querySelectorAll("#view details[open]")].map((d) => d.dataset.key));
-  $("view").replaceChildren(reel === null ? renderList(state) : renderCard(item, state));
+  $("view").replaceChildren(r.kind === "list" ? renderList(state) : renderCard(item, state));
   for (const d of document.querySelectorAll("#view details[data-key]")) if (open.has(d.dataset.key)) d.open = true;
+}
+
+// report reader: report.md from the local vault clone, built as DOM nodes (never as HTML)
+
+const reports = new Map();  // issue -> {markdown, github_url, truncated} or {error, github_url}
+
+async function loadReport(issue) {
+  try {
+    reports.set(issue, await api(`/api/report?issue=${issue}`));
+  } catch (err) {
+    reports.set(issue, { error: err.status === 404 ? S.reportMissing : err.message });
+  }
+  if (current && route().issue === issue) renderView(current, true);
+}
+
+function renderReport(issue, item) {
+  const head = el("div", { class: "report-nav" },
+    linkButton(S.backToCard, `#reel=${issue}`, { kind: "quiet small", iconName: "back" }),
+    linkButton(S.back, "#", { kind: "quiet small" }));
+  const data = reports.get(issue);
+  if (!data) {
+    loadReport(issue);
+    return el("div", { class: "card" }, head, el("p", { class: "muted" }, S.reportLoading));
+  }
+  const github = data.github_url || (item && item.report_url);
+  const githubRow = github ? el("div", { class: "report-github" },
+    linkButton(S.openGithub, github, { kind: "small", iconName: "external" }), el("p", { class: "hint" }, S.githubHint)) : null;
+  if (data.error) return el("div", { class: "card" }, head, el("p", {}, data.error), githubRow);
+  return el("div", { class: "card" }, head,
+    data.truncated ? el("p", { class: "hint" }, S.reportTruncated) : null,
+    el("article", { class: "prose" }, renderMarkdown(data.markdown)),
+    githubRow);
+}
+
+const LIST_RE = /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/;
+const INLINE_RE = /`([^`]+)`|\*\*(.+?)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])|(?<![\w*])\*(?!\s)([^*]+?)\*(?![\w*])|(?<![\w_])_(?!\s)([^_]+?)_(?![\w_])/g;
+
+function webLink(url, ...children) {
+  const a = document.createElement("a");
+  if (/^https?:\/\//.test(url)) { a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
+  a.append(...children);
+  return a;
+}
+
+function inline(text) {
+  const out = [];
+  let last = 0;
+  for (const m of text.matchAll(INLINE_RE)) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m[1] !== undefined) out.push(el("code", {}, m[1]));
+    else if (m[2] !== undefined) out.push(el("strong", {}, inline(m[2])));
+    else if (m[3] !== undefined) out.push(webLink(m[4], ...inline(m[3])));
+    else if (m[5] !== undefined) out.push(webLink(m[5], m[5]));
+    else out.push(el("em", {}, inline(m[6] !== undefined ? m[6] : m[7])));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+function paragraphLines(lines) {
+  const nodes = [];
+  lines.forEach((line, i) => {
+    const hard = / {2,}$|\\$/.test(line);
+    nodes.push(...inline(line.replace(/ {2,}$|\\$/, "").trim()));
+    if (i < lines.length - 1) nodes.push(hard ? el("br") : " ");
+  });
+  return nodes;
+}
+
+function isBlockStart(line) {
+  return /^\s*(#{1,6}\s|```|>|(-{3,}|\*{3,}|_{3,})\s*$)/.test(line) || LIST_RE.test(line);
+}
+
+function parseList(lines, start) {
+  const first = lines[start].match(LIST_RE);
+  const indent = first[1].length;
+  const ordered = /\d/.test(first[2]);
+  const list = el(ordered ? "ol" : "ul");
+  let li = null;
+  let i = start;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) {
+      const next = lines.slice(i + 1).find((l) => l.trim());
+      const nm = next && next.match(LIST_RE);
+      if (nm && nm[1].length >= indent) { i += 1; continue; }
+      break;
+    }
+    const m = line.match(LIST_RE);
+    const lineIndent = line.match(/^\s*/)[0].length;
+    if (m && lineIndent > indent + 1 && li) {
+      const [sub, next] = parseList(lines, i);
+      li.append(sub);
+      i = next;
+      continue;
+    }
+    if (m && lineIndent <= indent + 1 && lineIndent >= indent) {
+      if (/\d/.test(m[2]) !== ordered) break;
+      li = el("li", {}, inline(m[3]));
+      if (ordered) li.value = parseInt(m[2], 10);
+      list.append(li);
+      i += 1;
+      continue;
+    }
+    if (!m && li && lineIndent > indent) {  // a wrapped line of the item above
+      li.append(" ", ...inline(line.trim()));
+      i += 1;
+      continue;
+    }
+    break;
+  }
+  return [list, i];
+}
+
+function renderMarkdown(md) {
+  const lines = String(md || "").replace(/\r/g, "").split("\n");
+  const out = document.createDocumentFragment();
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i += 1; continue; }
+    if (/^\s*```/.test(line)) {
+      const body = [];
+      i += 1;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) { body.push(lines[i]); i += 1; }
+      out.append(el("pre", { class: "code" }, el("code", {}, body.join("\n"))));
+      i += 1;
+      continue;
+    }
+    const h = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
+    if (h) {
+      out.append(el(`h${Math.min(h[1].length + 1, 6)}`, {}, inline(h[2])));
+      i += 1;
+      continue;
+    }
+    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { out.append(el("hr")); i += 1; continue; }
+    if (/^\s*>/.test(line)) {
+      const body = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) { body.push(lines[i].replace(/^\s*>\s?/, "")); i += 1; }
+      out.append(el("blockquote", {}, renderMarkdown(body.join("\n"))));
+      continue;
+    }
+    if (LIST_RE.test(line)) {
+      const [list, next] = parseList(lines, i);
+      out.append(list);
+      i = next;
+      continue;
+    }
+    if (/^\s*\|/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1])) {
+      const cells = (row) => row.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      const table = el("table", {}, el("thead", {}, el("tr", {}, cells(line).map((c) => el("th", {}, inline(c))))));
+      const tbody = el("tbody");
+      i += 2;
+      while (i < lines.length && /^\s*\|/.test(lines[i])) { tbody.append(el("tr", {}, cells(lines[i]).map((c) => el("td", {}, inline(c))))); i += 1; }
+      table.append(tbody);
+      out.append(el("div", { class: "table-wrap" }, table));
+      continue;
+    }
+    const para = [];
+    while (i < lines.length && lines[i].trim() && !(para.length && isBlockStart(lines[i]))) { para.push(lines[i]); i += 1; }
+    out.append(el("p", {}, paragraphLines(para)));
+  }
+  return out;
 }
 
 // top bar and job line

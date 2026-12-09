@@ -70,6 +70,9 @@ Run them with `uv run lazareel ...` from the project directory, or with `--confi
 - **How lazareel is doing**: automatic runs (pause and resume), the Gemini models and their quota pauses, the Claude usage limit, the whisper queue, the yt-dlp version, notifications.
 - **Schedule** in words, with an editor for the usual cases (every hour between two hours, extra hours, a nightly transcription) and the raw cron expressions under "Advanced". It is validated and written to your crontab; "back to config.yaml" drops the override.
 - **What happened**: the recent events, each linked to its reel.
+- **Read the report** opens it inside the panel, from the local clone of the vault, so it works in any browser. "Open on GitHub" is there too, but the vault is private: GitHub answers 404 to a browser that is not logged in with the account that owns it.
+
+Open the printed link once per browser: the token is then kept by that browser, and `http://localhost:8642/` works on its own.
 
 Turn on **Notifications** once per page load: from then on every new event (report published, whisper started or finished, a failure, a quota pause) becomes a browser notification with a short sound.
 

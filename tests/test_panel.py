@@ -222,6 +222,25 @@ def test_a_failing_action_answers_with_its_error(server):
     assert status == 500 and "disk full" in json.loads(body)["error"]
 
 
+def test_report_is_read_from_the_local_vault(server):
+    state = State(server.cfg.db_path)
+    state.update_item(7, folder="2026/01/a_reel")
+    state.update_item(8, folder="../../outside")
+    folder = server.cfg.vault_dir / "2026/01/a_reel"
+    folder.mkdir(parents=True)
+    (folder / "report.md").write_text("# Title\n\n<script>alert(1)</script> text")
+    (server.cfg.vault_dir.parent / "outside").mkdir(exist_ok=True)
+    (server.cfg.vault_dir.parent / "outside" / "report.md").write_text("secret")
+    status, body, _ = call(server, "GET", "/api/report?issue=7")
+    data = json.loads(body)
+    assert status == 200 and data["markdown"].startswith("# Title") and "<script>" in data["markdown"]  # as text
+    assert data["github_url"] == "https://github.com/someone/vault/blob/main/2026/01/a_reel/report.md"
+    assert call(server, "GET", "/api/report?issue=8")[0] == 404  # never outside the vault clone
+    assert call(server, "GET", "/api/report?issue=9")[0] == 404  # no report yet
+    assert call(server, "GET", "/api/report?issue=x")[0] == 400
+    assert call(server, "GET", "/api/report?issue=7", token=False)[0] == 403
+
+
 def test_body_limits(server):
     conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
     conn.request("POST", "/api/action", body=b"x" * 20000,

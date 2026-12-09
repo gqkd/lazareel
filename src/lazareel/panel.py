@@ -41,6 +41,7 @@ log = logging.getLogger(__name__)
 
 STATIC = Path(__file__).resolve().parent / "panel_static"
 MAX_BODY = 16_384
+MAX_REPORT = 1_000_000  # characters of report.md sent to the page
 JOBS = ("collect", "transcribe")
 SOURCE_URL = ("https://www.instagram.com/", "https://www.youtube.com/", "https://youtu.be/")
 
@@ -222,6 +223,25 @@ class Panel:
         finally:
             state.close()
 
+    def report(self, issue: int) -> tuple[int, dict[str, Any]]:
+        """report.md of an item, read from the local clone of the vault (the vault is private: GitHub answers 404
+        to a browser that is not logged in with an account that can see it)."""
+        state = self.state()
+        try:
+            item = state.get_item(issue)
+        finally:
+            state.close()
+        if not item or not item.folder:
+            return 404, {"error": "no report for this reel yet"}
+        base = self.cfg.vault_dir.resolve()
+        path = (base / item.folder / "report.md").resolve()
+        github_url = self.vault.report_url(item.folder)
+        if base not in path.parents or not path.is_file():
+            return 404, {"error": "report not in the local vault clone", "github_url": github_url}
+        text = path.read_text(errors="replace")
+        return 200, {"issue": issue, "markdown": text[:MAX_REPORT], "truncated": len(text) > MAX_REPORT,
+                     "github_url": github_url}
+
     def events(self, after: int, limit: int = 100) -> list[dict[str, Any]]:
         state = self.state()
         try:
@@ -349,6 +369,12 @@ def make_handler(panel: Panel) -> type[BaseHTTPRequestHandler]:
                 except ValueError:
                     return self.json(400, {"error": "bad after"})
                 return self.json(200, panel.events(after))
+            if url.path == "/api/report":
+                try:
+                    issue = int(query.get("issue", [""])[0])
+                except ValueError:
+                    return self.json(400, {"error": "bad issue"})
+                return self.json(*panel.report(issue))
             if url.path == "/api/log":
                 name = query.get("job", [""])[0]
                 if name not in JOBS:

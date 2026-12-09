@@ -426,6 +426,22 @@ class Pipeline:
 
     # reprocess
 
+    def retry(self, issue: int) -> bool:
+        """Re-arm an item that failed (or whose link was unsupported) and drop the failed label from its Issue."""
+        item = self.state.get_item(issue)
+        if not item:
+            return False
+        if item.status == "unsupported":
+            self.state.delete_item(issue)  # re-ingest from the (edited) issue text
+        else:
+            self.state.reset_for_retry(issue)
+        try:
+            self.gh.remove_label(issue, self.cfg.failed_label)
+        except GhError as exc:
+            log.debug("remove label: %s", exc)
+        log.info("issue #%s: re-armed", issue)
+        return True
+
     def reprocess(self, issue: int, from_step: str) -> None:
         """Redo an item from a step on: drop that step's outputs and the later ones, reopen the issue."""
         item = self.state.get_item(issue)

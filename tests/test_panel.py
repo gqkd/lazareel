@@ -89,11 +89,23 @@ def server(tmp_path):
         log_path.write_text("hello")
         return FakeProc()
 
-    panel = Panel(cfg, 0, launcher=launcher, install_cron=lambda cfg, state: installed.append(1))
+    removed = []
+
+    class FakeGitHub:
+        def __init__(self, repo):
+            pass
+
+        def remove_label(self, issue, label):
+            removed.append((issue, label))
+
+    cfg.failed_label = "failed"
+    cfg.items_dir = tmp_path / "items"
+    cfg.labels = {}
+    panel = Panel(cfg, 0, launcher=launcher, install_cron=lambda cfg, state: installed.append(1), github=FakeGitHub)
     httpd = make_server(panel)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
-    yield SimpleNamespace(panel=panel, port=panel.port, launched=launched, installed=installed, cfg=cfg)
+    yield SimpleNamespace(panel=panel, port=panel.port, launched=launched, installed=installed, cfg=cfg, removed=removed)
     httpd.shutdown()
     httpd.server_close()
 
@@ -165,3 +177,13 @@ def test_body_limits(server):
     assert conn.getresponse().status == 400
     conn.close()
     assert call(server, "POST", "/api/action", ["not", "an", "object"])[0] == 400
+
+
+def test_retry_rearms_and_drops_the_failed_label(server):
+    state = State(server.cfg.db_path)
+    state.update_item(7, status="failed")
+    state.set_step(7, "download", "failed", error="boom", add_attempt=True)
+    assert call(server, "POST", "/api/action", {"action": "retry", "issue": 7})[0] == 200
+    assert State(server.cfg.db_path).get_item(7).status == "active"
+    assert State(server.cfg.db_path).get_step(7, "download").status == "pending"
+    assert server.removed == [(7, "failed")]

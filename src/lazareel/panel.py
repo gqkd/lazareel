@@ -28,8 +28,9 @@ from urllib.parse import parse_qs, urlparse
 from . import cron
 from .config import Config
 from .download import ytdlp_version
+from .gh import GitHub
 from .pipeline import (
-    CLAUDE_PAUSE_KEY, GEMINI_PAUSE_KEY, PAUSE_KEY, STEPS, claude_paused_until, gemini_pauses,
+    CLAUDE_PAUSE_KEY, GEMINI_PAUSE_KEY, PAUSE_KEY, STEPS, Pipeline, claude_paused_until, gemini_pauses,
 )
 from .publish import Vault
 from .state import State
@@ -92,12 +93,14 @@ class Panel:
     def __init__(
         self, cfg: Config, port: int, launcher: Callable[..., subprocess.Popen] = launch,
         install_cron: Callable[[Config, Any], Any] = cron.install,
+        github: Callable[[str], Any] = GitHub,
     ):
         self.cfg = cfg
         self.port = port
         self.token = load_token(cfg.data_dir / "panel_token")
         self.launcher = launcher
         self.install_cron = install_cron
+        self.github = github
         self.jobs: dict[str, Job] = {}
         self.lock = threading.Lock()
         self.vault = Vault(cfg, None)
@@ -198,7 +201,7 @@ class Panel:
                 issue = body.get("issue")
                 if not isinstance(issue, int) or not state.get_item(issue):
                     return 400, {"error": "unknown issue"}
-                state.reset_for_retry(issue)
+                Pipeline(self.cfg, state, self.github(self.cfg.vault_repo)).retry(issue)
                 return 200, {"retried": issue}
             if action in ("pause", "resume"):
                 state.set_setting(PAUSE_KEY, "1" if action == "pause" else "0")

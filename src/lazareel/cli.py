@@ -132,20 +132,9 @@ def cmd_status(cfg: Config, args: argparse.Namespace) -> int:
 
 
 def cmd_retry(cfg: Config, args: argparse.Namespace) -> int:
-    state = State(cfg.db_path)
-    gh = GitHub(cfg.vault_repo)
-    item = state.get_item(args.issue)
-    if not item:
+    if not make_pipeline(cfg).retry(args.issue):
         print(f"issue #{args.issue} is not known yet")
         return 1
-    if item.status == "unsupported":
-        state.delete_item(args.issue)  # re-ingest from the (edited) issue text
-    else:
-        state.reset_for_retry(args.issue)
-    try:
-        gh.remove_label(args.issue, cfg.failed_label)
-    except Exception as exc:  # noqa: BLE001
-        log.debug("remove label: %s", exc)
     print(f"issue #{args.issue} re-armed; it will be picked up by the next run")
     return 0
 

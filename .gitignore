@@ -1,7 +1,6 @@
 # secrets and personal files (only the .example versions are committed)
 .env
 config.yaml
-context.md
 cookies*.txt
 
 # python / uv

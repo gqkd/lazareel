@@ -1,4 +1,4 @@
-Write the research part of a report about the video described below. The label chosen by the user is "{label}". Today is {today}.
+Write a report about the video described below. The label chosen by the user is "{label}". Today is {today}.
 
 How to research:
 1. Work out what the video is really about, beyond the hook, from the transcript, the caption and the video analysis (what was shown on screen).
@@ -22,7 +22,7 @@ Fields to return:
 - alternatives: the alternatives and when to choose them instead.
 - judgement: hype or substance, maturity, risks.
 - actions: concrete next steps, as a short list.
-- test_plan: prerequisites, installation commands taken from the official documentation (say where they come from), a minimal experiment, what to check, success criteria, estimated time. Written only: nothing gets executed. You do not know the user's projects here, so keep the experiment generic: a later step adapts it.
+- test_plan: prerequisites, installation commands taken from the official documentation (say where they come from), a minimal experiment, what to check, success criteria, estimated time. Written only: nothing gets executed.
 - sources: every page you actually used, with title and URL.
 
 {overlay}

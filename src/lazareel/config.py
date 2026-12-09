@@ -49,10 +49,8 @@ DEFAULTS: dict[str, Any] = {
         "language": "it",
         "model": None,  # claude model (alias or full name); None: the account default
         "effort": None,  # low, medium, high, xhigh, max; None: the default
-        "context_file": "context.md",  # your projects, relative to the config file; only the adaptation sees it
         "work_dir": "/tmp/lazareel-work",  # empty cwd of the claude sessions, outside the vault and the data dir
-        "timeout_research_s": 1800,
-        "timeout_adapt_s": 600,
+        "timeout_s": 1800,
         "private_terms": [],  # more words a web search or fetch must never contain (email and names are added)
     },
     "retries": {
@@ -96,10 +94,8 @@ class Config:
     report_language: str
     report_model: str | None
     report_effort: str | None
-    context_file: Path | None
     report_work_dir: Path
-    report_timeout_research_s: int
-    report_timeout_adapt_s: int
+    report_timeout_s: int
     report_private_terms: tuple[str, ...]
     max_attempts: int
     schedule_collect: tuple[str, ...]
@@ -211,10 +207,8 @@ def load_config(path: Path | None = None) -> Config:
         report_language=c["report"]["language"],
         report_model=c["report"]["model"],
         report_effort=c["report"]["effort"],
-        context_file=_path(c["report"]["context_file"], base=project_dir),
         report_work_dir=_path(c["report"]["work_dir"]) or Path("/tmp/lazareel-work"),
-        report_timeout_research_s=int(c["report"]["timeout_research_s"]),
-        report_timeout_adapt_s=int(c["report"]["timeout_adapt_s"]),
+        report_timeout_s=int(c["report"]["timeout_s"]),
         report_private_terms=tuple(str(x) for x in c["report"]["private_terms"] or ()),
         max_attempts=int(c["retries"]["max_attempts"]),
         schedule_collect=tuple(c["schedule"]["collect"] or ()),

@@ -297,9 +297,8 @@ class Pipeline:
             self.event("report_guard", item.issue, count=info["guard_blocked"])
         self.state.set_step(item.issue, "report", "running", data={"report": info})
         log.info(
-            "issue #%s: report by %s, %s web call(s), %s blocked, %ss, adapted: %s",
+            "issue #%s: report by %s, %s web call(s), %s blocked, %ss",
             item.issue, info.get("model"), info.get("web_calls"), info.get("guard_blocked"), info.get("seconds"),
-            info.get("adapted"),
         )
         return "done"
 
@@ -316,7 +315,7 @@ class Pipeline:
         extra: dict[str, Any] = {"vision": vision}
         report = self.state.get_step(item.issue, "report").data.get("report") or {}
         if report:
-            extra["report"] = {k: report.get(k) for k in ("title", "verdict", "model", "web_calls", "adapted")}
+            extra["report"] = {k: report.get(k) for k in ("title", "verdict", "model", "web_calls")}
         folder = self.vault.publish(item, self.item_dir(item), dl, extra=extra)
         self.state.update_item(item.issue, folder=folder)
         self.event("published", item.issue)

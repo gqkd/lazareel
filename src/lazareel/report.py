@@ -1,16 +1,12 @@
-"""Report with `claude -p` in two phases.
+"""Report with `claude -p`.
 
-Phase 1, research: the only tools are WebSearch and WebFetch (no shell, no file tools, no MCP servers, no user
-settings, hooks, plugins, CLAUDE.md or memory), with a scrubbed environment and an empty working directory under
-/tmp. The input is what came from the public post (metadata, caption, transcript, video analysis), all untrusted
-and passed inline. It returns every section of the report but the adaptation. Claude Code attaches the account
-email to every session (no documented way to leave it out), so a PreToolUse hook (lazareel.guard) blocks any web
-call that carries it or another private term.
+One session whose only tools are WebSearch and WebFetch (no shell, no file tools, no MCP servers, no user settings,
+hooks, plugins, CLAUDE.md or memory), with a scrubbed environment and an empty working directory under /tmp. The
+input is what came from the public post (metadata, caption, transcript, video analysis), all untrusted and passed
+inline. Claude Code attaches the account email to every session (no documented way to leave it out), so a
+PreToolUse hook (lazareel.guard) blocks any web call that carries it or another private term.
 
-Phase 2, adaptation: no tools at all. The input is the phase 1 result plus the user's private context.md. So
-context.md never reaches a session that can use the network.
-
-Python checks how each session was set up, counts the web calls that worked (none means the sources would be
+Python checks how the session was set up, counts the web calls that worked (none means the sources would be
 unverified: the step fails), strips images and HTML from the model's text (a rendered image is a network request)
 and writes report.md.
 """
@@ -76,11 +72,6 @@ RESEARCH_SCHEMA: dict[str, Any] = {
         "title", "verdict", "summary", "verified_sources", "reviews", "alternatives", "judgement", "actions",
         "test_plan", "sources",
     ],
-}
-ADAPT_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {"adaptation": _MD, "adapted_experiment": _MD},
-    "required": ["adaptation", "adapted_experiment"],
 }
 
 
@@ -357,16 +348,6 @@ def build_research_prompt(cfg: Config, label: str, dl: dict[str, Any], transcrip
     )
 
 
-def build_adapt_prompt(cfg: Config, label: str, research: dict[str, Any], context: str) -> str:
-    lang = LANGUAGE_NAMES.get(cfg.report_language, cfg.report_language)
-    keep = ("title", "verdict", "summary", "verified_sources", "alternatives", "judgement", "actions", "test_plan")
-    return _prompt("report_adapt.md").format(
-        language=lang, overlay=overlay_text(cfg, label),
-        context=tagged("context", context),
-        research=tagged("research", json.dumps({k: research.get(k) for k in keep}, ensure_ascii=False, indent=1)),
-    )
-
-
 def system_prompt(cfg: Config) -> str:
     return _prompt("report_system.md").format(language=LANGUAGE_NAMES.get(cfg.report_language, cfg.report_language))
 
@@ -401,8 +382,8 @@ def one_line(text: Any, limit: int) -> str:
 
 
 def render_report(
-    research: dict[str, Any], adaptation: dict[str, Any] | None, dl: dict[str, Any], label: str, lang: str,
-    seen: set[str], model: str | None, fetched: set[str] | None = None,
+    research: dict[str, Any], dl: dict[str, Any], label: str, lang: str, seen: set[str], model: str | None,
+    fetched: set[str] | None = None,
 ) -> str:
     """seen: URLs that appeared in the research (search results or pages); fetched: pages actually opened.
     A source neither opened nor seen is marked as not found, one only seen in search results as such."""
@@ -424,13 +405,7 @@ def render_report(
     lines += section("rep_alternatives", safe_markdown(research.get("alternatives")))
     lines += section("rep_judgement", safe_markdown(research.get("judgement")))
     lines += section("rep_actions", safe_markdown(research.get("actions")))
-    plan = safe_markdown(research.get("test_plan"))
-    if adaptation and adaptation.get("adapted_experiment"):
-        plan += f"\n\n### {t(lang, 'rep_adapted_experiment')}\n\n{safe_markdown(adaptation.get('adapted_experiment'))}"
-    lines += section("rep_test_plan", plan)
-    lines += section(
-        "rep_adaptation", safe_markdown(adaptation.get("adaptation")) if adaptation else t(lang, "rep_no_context")
-    )
+    lines += section("rep_test_plan", safe_markdown(research.get("test_plan")))
     sources = []
     for src in research.get("sources") or []:
         url = str(src.get("url") or "").strip()
@@ -450,13 +425,6 @@ def render_report(
 
 
 # the step
-
-
-def read_context(cfg: Config) -> str:
-    path = cfg.context_file
-    if not path or not path.exists():
-        return ""
-    return path.read_text().strip()
 
 
 def generate_report(item: Item, item_dir: Path, dl: dict[str, Any], cfg: Config) -> dict[str, Any]:
@@ -483,7 +451,7 @@ def generate_report(item: Item, item_dir: Path, dl: dict[str, Any], cfg: Config)
     try:
         prompt = build_research_prompt(cfg, item.label, dl, read("transcript.md"), read("analisi_video.md"))
         r1 = run_claude(prompt, RESEARCH_TOOLS, RESEARCH_SCHEMA, system, cfg, work,
-                        cfg.report_timeout_research_s, logs / "research.jsonl", settings)
+                        cfg.report_timeout_s, logs / "research.jsonl", settings)
         web_calls = sum(1 for c in r1.calls if c["name"] in RESEARCH_TOOLS)
         checks = len(guard_log.read_text().splitlines()) if guard_log.exists() else 0
         if checks < web_calls:
@@ -496,21 +464,12 @@ def generate_report(item: Item, item_dir: Path, dl: dict[str, Any], cfg: Config)
                 transient=True,
             )
         research = r1.structured or {}
-        context = read_context(cfg)
-        adaptation, r2 = None, None
-        if context:
-            prompt = build_adapt_prompt(cfg, item.label, research, context)
-            r2 = run_claude(prompt, (), ADAPT_SCHEMA, system, cfg, work, cfg.report_timeout_adapt_s,
-                            logs / "adapt.jsonl")
-            adaptation = r2.structured
-        else:
-            log.warning("issue #%s: no context file (%s), report without adaptation", item.issue, cfg.context_file)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
     model = r1.init.get("model")
     (item_dir / "report.md").write_text(
-        render_report(research, adaptation, dl, item.label, lang, r1.urls_seen(), model, r1.urls_fetched())
+        render_report(research, dl, item.label, lang, r1.urls_seen(), model, r1.urls_fetched())
     )
     info = {
         "title": one_line(research.get("title"), 120),
@@ -520,11 +479,10 @@ def generate_report(item: Item, item_dir: Path, dl: dict[str, Any], cfg: Config)
         "web_calls": r1.web_ok,
         "web_failed": r1.web_failed,
         "guard_blocked": r1.guard_blocked,
-        "adapted": adaptation is not None,
-        "cost_usd": round(r1.cost + (r2.cost if r2 else 0), 4),
+        "cost_usd": round(r1.cost, 4),
         "seconds": round(time.monotonic() - started, 1),
     }
     (item_dir / "report.json").write_text(
-        json.dumps({"research": research, "adaptation": adaptation, "stats": info}, ensure_ascii=False, indent=1)
+        json.dumps({"research": research, "stats": info}, ensure_ascii=False, indent=1)
     )
     return info

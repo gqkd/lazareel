@@ -12,3 +12,6 @@ __pycache__/
 # throwaway spike inputs and outputs (URLs and results stay local)
 spikes/*.txt
 spikes/out/
+
+# Windows copy artifacts
+*:Zone.Identifier

@@ -41,3 +41,14 @@ def test_a_label_can_have_its_own_report_model(tmp_path):
     assert report_model(cfg, "azienda") == "opus"
     assert report_model(cfg, "altro") == "sonnet"
     assert report_model(cfg, "removed-label") == "sonnet"  # a stored label no longer in the config
+
+
+def test_panel_port(tmp_path):
+    assert _load(tmp_path, "  max_frames: 6\n").panel_port == 8642
+    path = tmp_path / "config.yaml"
+    path.write_text("vault:\n  repo: someone/vault\npanel:\n  port: 9100\n")
+    assert load_config(path).panel_port == 9100
+    for bad in ("80", "70000", "abc"):
+        path.write_text(f"vault:\n  repo: someone/vault\npanel:\n  port: {bad}\n")
+        with pytest.raises(SystemExit):
+            load_config(path)

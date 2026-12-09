@@ -210,7 +210,7 @@ def cmd_resume(cfg: Config, args: argparse.Namespace) -> int:
 def cmd_serve(cfg: Config, args: argparse.Namespace) -> int:
     from .panel import serve
 
-    return serve(cfg, args.port)
+    return serve(cfg, args.port or cfg.panel_port)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -226,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("pause", help="stop automatic (cron) runs until lazareel resume")
     sub.add_parser("resume", help="let automatic (cron) runs work again")
     p_serve = sub.add_parser("serve", help="local control panel on 127.0.0.1")
-    p_serve.add_argument("--port", type=int, default=8765)
+    p_serve.add_argument("--port", type=int, help="override panel.port of config.yaml (default 8642)")
     p_status = sub.add_parser("status", help="show items, steps and recent events")
     p_status.add_argument("--events", type=int, default=10, help="how many recent events to show")
     p_retry = sub.add_parser("retry", help="re-arm a failed issue")

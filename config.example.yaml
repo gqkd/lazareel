@@ -61,3 +61,6 @@ schedule:                            # cron expressions; apply with: lazareel cr
     - "0 3 * * *"
   transcribe:                        # heavy step: faster-whisper on the queued videos
     - "0 2 * * *"
+
+panel:
+  port: 8642                         # lazareel serve: http://localhost:<port>/ (127.0.0.1 only)

@@ -392,7 +392,12 @@ def make_server(panel: Panel) -> ThreadingHTTPServer:
 
 def serve(cfg: Config, port: int) -> int:
     panel = Panel(cfg, port)
-    server = make_server(panel)
+    try:
+        server = make_server(panel)
+    except OSError as exc:
+        print(f"cannot listen on 127.0.0.1:{port} ({exc.strerror}): choose another port with panel.port in "
+              f"config.yaml or lazareel serve --port N", flush=True)
+        return 1
     print(f"lazareel panel: http://localhost:{port}/#token={panel.token}", flush=True)
     print("open it in the browser (Windows too); keep this terminal open, Ctrl+C to stop", flush=True)
     try:

@@ -49,7 +49,7 @@ Then set up the phone: [docs/android-http-shortcuts.md](docs/android-http-shortc
 |---|---|
 | `lazareel run` | Collect: new Issues, download, vision, transcript, report, publish. What cron runs every hour. |
 | `lazareel transcribe [--issue N]` | The heavy pass: faster-whisper on the queued videos (long videos without subtitles), or only on Issue N, then collect. Cron runs it at night over the whole queue. |
-| `lazareel serve [--port 8765]` | The control panel (below). |
+| `lazareel serve [--port N]` | The control panel (below), on `panel.port` (8642) unless `--port` says otherwise. |
 | `lazareel status [--events N]` | Items and their steps, whisper queue, pauses, schedule, yt-dlp version, recent events. |
 | `lazareel retry <issue>` | Re-arm an Issue that failed. |
 | `lazareel reprocess <issue> --from <step> [--now]` | Redo an item from a step on (for example `--from report`), reopening its Issue. |
@@ -62,7 +62,7 @@ Run them with `uv run lazareel ...` from the project directory, or with `--confi
 
 ## Control panel
 
-`uv run lazareel serve` prints an address like `http://localhost:8765/#token=...`: open it in a browser (on WSL the Windows browser works too) and keep the terminal open. The page follows `report.language` (Italian or English).
+`uv run lazareel serve` prints an address like `http://localhost:8642/#token=...`: open it in a browser (on WSL the Windows browser works too) and keep the terminal open. The page follows `report.language` (Italian or English).
 
 - **Your reels**, grouped by what they need: the ones waiting for you (a whisper transcription to start, a failure to retry), the ones in progress, the ready ones, and the duplicates and closed Issues folded away. Each row says in words what is happening.
 - **A card for each reel**: the five steps (download, video analysis, transcript, research and report, publishing), each with what it does, its state, what it produced (model, time, web calls, transcript source) and, when it failed, the error in plain words with the technical details underneath. Links to the report, the original video and the Issue.

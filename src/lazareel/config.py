@@ -60,6 +60,9 @@ DEFAULTS: dict[str, Any] = {
         "collect": ["0 8-23 * * *", "0 3 * * *"],
         "transcribe": ["0 2 * * *"],
     },
+    "panel": {
+        "port": 8642,  # lazareel serve listens on 127.0.0.1:<port>
+    },
 }
 
 
@@ -101,6 +104,7 @@ class Config:
     max_attempts: int
     schedule_collect: tuple[str, ...]
     schedule_transcribe: tuple[str, ...]
+    panel_port: int = 8642
 
     @property
     def items_dir(self) -> Path:
@@ -153,6 +157,16 @@ def _path(value: str | None, base: Path | None = None) -> Path | None:
         return None
     path = Path(os.path.expandvars(str(value))).expanduser()
     return base / path if base and not path.is_absolute() else path
+
+
+def _port(value: Any) -> int:
+    try:
+        port = int(value)
+    except (TypeError, ValueError):
+        port = 0
+    if not 1024 <= port <= 65535:
+        raise SystemExit(f"config: panel.port must be a number from 1024 to 65535, not {value!r}")
+    return port
 
 
 def default_config_path() -> Path:
@@ -214,4 +228,5 @@ def load_config(path: Path | None = None) -> Config:
         max_attempts=int(c["retries"]["max_attempts"]),
         schedule_collect=tuple(c["schedule"]["collect"] or ()),
         schedule_transcribe=tuple(c["schedule"]["transcribe"] or ()),
+        panel_port=_port(c["panel"]["port"]),
     )

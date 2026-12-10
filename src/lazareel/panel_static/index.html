@@ -3,28 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark">
 <title>lazareel</title>
 <link rel="stylesheet" href="/panel.css">
 <script src="/panel.js" defer></script>
 </head>
 <body>
 <header class="top">
-  <div class="top-inner">
-    <a class="brand" href="#">lazareel</a>
-    <p id="summary" class="summary"></p>
-    <button id="collect" class="button primary" type="button"></button>
-  </div>
+  <a class="brand" href="#">lazareel</a>
+  <a id="health" class="health" href="#sistema"></a>
+  <span id="next" class="next"></span>
+  <button id="collect" class="btn btn-go" type="button"></button>
 </header>
 <div id="banner" class="banner" role="alert" hidden></div>
 <div id="job" class="job" hidden></div>
-<main class="layout">
-  <section id="view" class="view" aria-live="polite"></section>
-  <aside class="side">
-    <section id="system" class="panel"></section>
-    <section id="schedule" class="panel"></section>
-    <section id="activity" class="panel"></section>
-  </aside>
+<div id="activity" class="activity"></div>
+<main id="panes" class="panes">
+  <nav id="list" class="list" aria-label="Reel"></nav>
+  <section id="detail" class="detail" aria-live="polite"></section>
 </main>
 </body>
 </html>

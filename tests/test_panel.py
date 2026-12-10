@@ -1,5 +1,7 @@
 import http.client
 import json
+import shutil
+import subprocess
 import threading
 from types import SimpleNamespace
 
@@ -239,6 +241,38 @@ def test_report_is_read_from_the_local_vault(server):
     assert call(server, "GET", "/api/report?issue=9")[0] == 404  # no report yet
     assert call(server, "GET", "/api/report?issue=x")[0] == 400
     assert call(server, "GET", "/api/report?issue=7", token=False)[0] == 403
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+def test_cover_is_a_frame_of_the_local_video(server):
+    item_dir = server.cfg.items_dir / "instagram_abc"
+    (item_dir / "media").mkdir(parents=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x112:d=2", "-pix_fmt", "yuv420p",
+                    str(item_dir / "media" / "abc.mp4")], check=True)
+    (item_dir / "download.json").write_text(json.dumps({"media": [{"file": "media/abc.mp4", "duration": 2}]}))
+    status, body, resp = call(server, "GET", "/api/cover?issue=7")
+    assert status == 200 and resp.getheader("Content-Type") == "image/jpeg" and body[:2] == b"\xff\xd8"
+    assert (item_dir / "cover.jpg").is_file()
+    assert call(server, "GET", "/api/cover?issue=7")[1] == body  # made once, then read from disk
+    long_dir = server.cfg.items_dir / "youtube_long"
+    assert call(server, "GET", "/api/cover?issue=8")[0] == 204  # downloaded, but no video file named
+    (long_dir / "download.json").write_text(json.dumps({"media": [{"file": "../instagram_abc/media/abc.mp4"}]}))
+    assert call(server, "GET", "/api/cover?issue=8")[0] == 204  # never a file outside the item's folder
+    assert not (long_dir / "cover.jpg").exists()
+    assert call(server, "GET", "/api/cover?issue=9")[0] == 204  # not downloaded
+    assert call(server, "GET", "/api/cover?issue=x")[0] == 400
+    assert call(server, "GET", "/api/cover?issue=7", token=False)[0] == 403
+
+
+def test_fonts_are_served_and_the_csp_allows_only_what_the_page_needs(server):
+    status, body, resp = call(server, "GET", "/fonts/mona-sans-latin.woff2", token=False)
+    assert status == 200 and resp.getheader("Content-Type") == "font/woff2" and body[:4] == b"wOF2"
+    assert call(server, "GET", "/fonts/../panel.py", token=False)[0] == 404
+    assert call(server, "GET", "/fonts/missing.woff2", token=False)[0] == 404
+    assert call(server, "GET", "/fonts/mona-sans-latin.woff2", token=False, host="evil.example")[0] == 403
+    csp = call(server, "GET", "/", token=False)[2].getheader("Content-Security-Policy")
+    assert "img-src 'self' blob:" in csp and "font-src 'self'" in csp and "script-src 'self'" in csp
+    assert "unsafe" not in csp
 
 
 def test_body_limits(server):

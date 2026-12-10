@@ -62,21 +62,21 @@ Run them with `uv run lazareel ...` from the project directory, or with `--confi
 
 ## Control panel
 
-`uv run lazareel serve` prints an address like `http://localhost:8642/#token=...`: open it in a browser (on WSL the Windows browser works too) and keep the terminal open. The page follows `report.language` (Italian or English).
+`uv run lazareel serve` prints an address like `http://localhost:8642/#token=...`: open it in a browser (on WSL the Windows browser works too) and keep the terminal open. The page follows `report.language` (Italian or English). It is built to stay open in a tab all day.
 
-- **Your reels**, grouped by what they need: the ones waiting for you (a whisper transcription to start, a failure to retry), the ones in progress, the ready ones, and the duplicates and closed Issues folded away. Each row says in words what is happening.
-- **A card for each reel**: the five steps (download, video analysis, transcript, research and report, publishing), each with what it does, its state, what it produced (model, time, web calls, transcript source) and, when it failed, the error in plain words with the technical details underneath. Links to the report, the original video and the Issue.
-- **Transcribe, one reel at a time.** Whisper is heavy, so the panel never starts it for the whole queue: each waiting reel has its own **Transcribe** button. Only one transcription runs at a time. By default nothing starts whisper by itself; `schedule.transcribe` (for example `"0 2 * * *"`) adds a nightly pass over the whole queue.
-- **How lazareel is doing**: automatic runs (pause and resume), the Gemini models and their quota pauses, the Claude usage limit, the whisper queue, the yt-dlp version, notifications.
-- **Schedule** in words, with an editor for the usual cases (every hour between two hours, extra hours, a nightly transcription) and the raw cron expressions under "Advanced". It is validated and written to your crontab; "back to config.yaml" drops the override.
-- **What happened**: the recent events, each linked to its reel.
-- **Read the report** opens it inside the panel, from the local clone of the vault, so it works in any browser. "Open on GitHub" is there too, but the vault is private: GitHub answers 404 to a browser that is not logged in with the account that owns it.
+- **The list on the left** groups the reels by what they need: **Needs you** (a whisper transcription to start, a failure to retry), **Reports** (newest first, a blue dot on the ones you have not opened yet), **In progress** (five check dots, one per step) and **Archive** (duplicates and Issues closed by hand). Each reel shows a cover, a frame taken from its local video with ffmpeg the first time the panel needs it (`cover.jpg` in the item folder; nothing is fetched from Instagram or YouTube).
+- **The reel on the right** reads like a pull request's checks: download, video analysis, transcript, research and report, publishing, each with its state, what it produced (model, web searches, transcript source) and how long it took. A failed step explains the error in plain words, with the technical details underneath. The action the reel needs sits in the header of its checks: **Transcribe**, **Retry** or **Read the report**.
+- **Transcribe, one reel at a time.** Whisper is heavy, so the panel never starts it for the whole queue: each waiting reel has its own **Transcribe** button, and only one transcription runs at a time. By default nothing starts whisper by itself; `schedule.transcribe` (for example `"0 2 * * *"`) adds a nightly pass over the whole queue.
+- **Read the report** opens it in the same pane, from the local clone of the vault, so it works in any browser. "Open on GitHub" is there too, but the vault is private: GitHub answers 404 to a browser that is not logged in with the account that owns it.
+- **The pill at the top** says in a few words whether everything is fine (or, for example, until when Claude is paused) and opens **System**: automatic runs (pause and resume), Gemini, Claude, whisper, yt-dlp, notifications, the schedule (an editor for the usual cases and the raw cron expressions under "Advanced", validated and written to your crontab) and the recent activity.
+- **Check for new reels** runs a collect now; a strip under the header follows the job, with its log.
+- Keyboard: `j` and `k` move through the reels, `Escape` goes back.
 
 Open the printed link once per browser: the token is then kept by that browser, and `http://localhost:8642/` works on its own.
 
-Turn on **Notifications** once per page load: from then on every new event (report published, whisper started or finished, a failure, a quota pause) becomes a browser notification with a short sound.
+Turn on **Notifications** (in System) once per page load: from then on every new event (report published, whisper started or finished, a failure, a quota pause) becomes a browser notification with a short sound.
 
-The panel listens on 127.0.0.1 only, answers only to `localhost` and `127.0.0.1` Host headers, and needs the token (stored in `<data_dir>/panel_token`) for every API call.
+The panel listens on 127.0.0.1 only, answers only to `localhost` and `127.0.0.1` Host headers, and needs the token (stored in `<data_dir>/panel_token`) for every API call. Its fonts (Mona Sans and Geist Mono, SIL Open Font License, licenses next to the files in `src/lazareel/panel_static/fonts/`) are served by the panel itself: the page loads nothing from the internet.
 
 ## How it works
 
@@ -128,3 +128,5 @@ The tests use synthetic data only and make no network calls.
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE).
+
+The fonts bundled with the control panel are not covered by it: Mona Sans and Geist Mono are licensed under the SIL Open Font License 1.1 (`src/lazareel/panel_static/fonts/OFL-MonaSans.txt` and `OFL-GeistMono.txt`).

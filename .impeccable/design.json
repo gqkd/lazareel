@@ -1,0 +1,698 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T02:38:06+00:00",
+  "title": "Design System: lazareel",
+  "extensions": {
+    "colorMeta": {
+      "go": {
+        "role": "primary",
+        "displayName": "Merge Green",
+        "canonical": "#238636",
+        "tonalRamp": [
+          "#001002",
+          "#002d09",
+          "#024e16",
+          "#017223",
+          "#349344",
+          "#60b569",
+          "#98db9d",
+          "#d6fad8"
+        ]
+      },
+      "go-hover": {
+        "role": "primary",
+        "displayName": "Merge Green Light",
+        "canonical": "#2ea043",
+        "tonalRamp": [
+          "#001002",
+          "#002d09",
+          "#014e15",
+          "#007223",
+          "#219639",
+          "#54b761",
+          "#90dd97",
+          "#d3fbd5"
+        ]
+      },
+      "on-go": {
+        "role": "primary",
+        "displayName": "White on Green",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#7d7d7d",
+          "#9e9e9e",
+          "#c7c7c7",
+          "#eeeeee"
+        ]
+      },
+      "blue": {
+        "role": "secondary",
+        "displayName": "Link Blue",
+        "canonical": "#58a6ff",
+        "tonalRamp": [
+          "#000b1e",
+          "#012449",
+          "#013f7a",
+          "#035dad",
+          "#307fd4",
+          "#5aa1f4",
+          "#a0cbfe",
+          "#e4f0fe"
+        ]
+      },
+      "focus": {
+        "role": "secondary",
+        "displayName": "Focus Blue",
+        "canonical": "#1f6feb",
+        "tonalRamp": [
+          "#000923",
+          "#012054",
+          "#00398c",
+          "#0154c6",
+          "#2776f2",
+          "#619dfe",
+          "#a7c9ff",
+          "#e5efff"
+        ]
+      },
+      "new-wash": {
+        "role": "secondary",
+        "displayName": "Fresh Row Wash",
+        "canonical": "rgba(56, 139, 253, .08)"
+      },
+      "green": {
+        "role": "tertiary",
+        "displayName": "Pass Green",
+        "canonical": "#3fb950",
+        "tonalRamp": [
+          "#001002",
+          "#012d08",
+          "#024e14",
+          "#057221",
+          "#07972e",
+          "#4cb958",
+          "#8cdf91",
+          "#d1fcd2"
+        ]
+      },
+      "amber": {
+        "role": "tertiary",
+        "displayName": "Wait Amber",
+        "canonical": "#d29922",
+        "tonalRamp": [
+          "#120900",
+          "#312000",
+          "#553a01",
+          "#7a5603",
+          "#a37403",
+          "#c9942c",
+          "#ebc076",
+          "#ffeccd"
+        ]
+      },
+      "red": {
+        "role": "tertiary",
+        "displayName": "Fail Red",
+        "canonical": "#f85149",
+        "tonalRamp": [
+          "#1f0001",
+          "#4b0104",
+          "#7c0109",
+          "#b10413",
+          "#dc3632",
+          "#ff645a",
+          "#feb0a7",
+          "#ffe9e6"
+        ]
+      },
+      "red-text": {
+        "role": "tertiary",
+        "displayName": "Error Red Text",
+        "canonical": "#ff7b72",
+        "tonalRamp": [
+          "#1e0001",
+          "#4a0105",
+          "#7b050f",
+          "#a52929",
+          "#cc4d48",
+          "#ee746c",
+          "#feb0a8",
+          "#fee9e6"
+        ]
+      },
+      "red-prose": {
+        "role": "tertiary",
+        "displayName": "Error Pink Prose",
+        "canonical": "#ffa198",
+        "tonalRamp": [
+          "#1a0303",
+          "#440e0d",
+          "#6c2522",
+          "#92413b",
+          "#b76059",
+          "#d8847c",
+          "#fab2ab",
+          "#ffe9e6"
+        ]
+      },
+      "gray": {
+        "role": "tertiary",
+        "displayName": "Idle Gray",
+        "canonical": "#6e7681",
+        "tonalRamp": [
+          "#060b13",
+          "#1e252e",
+          "#39404a",
+          "#575e69",
+          "#767e89",
+          "#979fab",
+          "#bfc8d4",
+          "#e6effc"
+        ]
+      },
+      "purple": {
+        "role": "tertiary",
+        "displayName": "Label Purple",
+        "canonical": "#ab7df8",
+        "tonalRamp": [
+          "#100224",
+          "#2f0658",
+          "#4e1f86",
+          "#6d3db0",
+          "#8d5fd6",
+          "#ad84f6",
+          "#d0bafe",
+          "#f0ebfe"
+        ]
+      },
+      "heat-1": {
+        "role": "tertiary",
+        "displayName": "Contribution Green 1",
+        "canonical": "#0e4429",
+        "tonalRamp": [
+          "#020f07",
+          "#082b19",
+          "#1d4a31",
+          "#386a4d",
+          "#588a6c",
+          "#7bac8d",
+          "#abd3b9",
+          "#e0f5e7"
+        ]
+      },
+      "heat-2": {
+        "role": "tertiary",
+        "displayName": "Contribution Green 2",
+        "canonical": "#006d32",
+        "tonalRamp": [
+          "#001004",
+          "#012d11",
+          "#004e22",
+          "#0d7036",
+          "#399255",
+          "#63b378",
+          "#9ad9a8",
+          "#d8f9de"
+        ]
+      },
+      "heat-3": {
+        "role": "tertiary",
+        "displayName": "Contribution Green 3",
+        "canonical": "#26a641",
+        "tonalRamp": [
+          "#001002",
+          "#002d09",
+          "#004e15",
+          "#017223",
+          "#089732",
+          "#4cb95b",
+          "#8cde93",
+          "#d1fcd3"
+        ]
+      },
+      "heat-4": {
+        "role": "tertiary",
+        "displayName": "Contribution Green 4",
+        "canonical": "#39d353",
+        "tonalRamp": [
+          "#001002",
+          "#002d08",
+          "#024e13",
+          "#037220",
+          "#04972d",
+          "#2ebd48",
+          "#7ee286",
+          "#ccfecd"
+        ]
+      },
+      "danger-wash": {
+        "role": "tertiary",
+        "displayName": "Danger Wash",
+        "canonical": "rgba(248, 81, 73, .1)"
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Night Canvas",
+        "canonical": "#0d1117",
+        "tonalRamp": [
+          "#080b11",
+          "#20242b",
+          "#3b4047",
+          "#595e66",
+          "#787e86",
+          "#999fa7",
+          "#c2c8d1",
+          "#e9eff8"
+        ]
+      },
+      "header": {
+        "role": "neutral",
+        "displayName": "Header Black",
+        "canonical": "#010409",
+        "tonalRamp": [
+          "#050c13",
+          "#1d252d",
+          "#38414a",
+          "#555f68",
+          "#757f89",
+          "#95a0aa",
+          "#bec9d4",
+          "#e5f0fb"
+        ]
+      },
+      "inset": {
+        "role": "neutral",
+        "displayName": "Header Black (inset)",
+        "canonical": "#010409",
+        "tonalRamp": [
+          "#050c13",
+          "#1d252d",
+          "#38414a",
+          "#555f68",
+          "#757f89",
+          "#95a0aa",
+          "#bec9d4",
+          "#e5f0fb"
+        ]
+      },
+      "overlay": {
+        "role": "neutral",
+        "displayName": "Overlay Slate",
+        "canonical": "#161b22",
+        "tonalRamp": [
+          "#070b12",
+          "#1f242c",
+          "#3a4048",
+          "#585e67",
+          "#777e87",
+          "#989fa8",
+          "#c1c8d2",
+          "#e8eff9"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Raised Slate",
+        "canonical": "#1c2128",
+        "tonalRamp": [
+          "#070b12",
+          "#1f242b",
+          "#3b4048",
+          "#585e66",
+          "#787e87",
+          "#989fa8",
+          "#c1c8d1",
+          "#e8eff9"
+        ]
+      },
+      "btn": {
+        "role": "neutral",
+        "displayName": "Button Slate",
+        "canonical": "#21262d",
+        "tonalRamp": [
+          "#070b11",
+          "#1f242b",
+          "#3b4048",
+          "#585e66",
+          "#787e86",
+          "#999fa8",
+          "#c1c8d1",
+          "#e8eff9"
+        ]
+      },
+      "btn-hover": {
+        "role": "neutral",
+        "displayName": "Button Slate Hover",
+        "canonical": "#30363d",
+        "tonalRamp": [
+          "#070c11",
+          "#1f252b",
+          "#3a4048",
+          "#585e66",
+          "#777e86",
+          "#989fa8",
+          "#c1c8d1",
+          "#e8eff9"
+        ]
+      },
+      "btn-border": {
+        "role": "neutral",
+        "displayName": "Button Edge",
+        "canonical": "rgba(240, 246, 252, .1)"
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#30363d",
+        "tonalRamp": [
+          "#070c11",
+          "#1f252b",
+          "#3a4048",
+          "#585e66",
+          "#777e86",
+          "#989fa8",
+          "#c1c8d1",
+          "#e8eff9"
+        ]
+      },
+      "border-muted": {
+        "role": "neutral",
+        "displayName": "Muted Hairline",
+        "canonical": "#21262d",
+        "tonalRamp": [
+          "#070b11",
+          "#1f242b",
+          "#3b4048",
+          "#585e66",
+          "#787e86",
+          "#999fa8",
+          "#c1c8d1",
+          "#e8eff9"
+        ]
+      },
+      "fg": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#e6edf3",
+        "tonalRamp": [
+          "#070c10",
+          "#202529",
+          "#3b4145",
+          "#585e63",
+          "#787e83",
+          "#999fa5",
+          "#c1c8ce",
+          "#e8eff5"
+        ]
+      },
+      "fg-soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#c9d1d9",
+        "tonalRamp": [
+          "#070c11",
+          "#1f252b",
+          "#3a4147",
+          "#585e65",
+          "#777e85",
+          "#989fa7",
+          "#c0c8d0",
+          "#e7f0f8"
+        ]
+      },
+      "fg-prose": {
+        "role": "neutral",
+        "displayName": "Reading Ink",
+        "canonical": "#d1d7e0",
+        "tonalRamp": [
+          "#080b11",
+          "#20242b",
+          "#3b4047",
+          "#595e66",
+          "#787e86",
+          "#999fa7",
+          "#c2c8d1",
+          "#e9eff8"
+        ]
+      },
+      "fg-muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "#9198a1",
+        "tonalRamp": [
+          "#070b12",
+          "#1f252c",
+          "#3a4048",
+          "#585e66",
+          "#777e87",
+          "#989fa8",
+          "#c1c8d2",
+          "#e8eff9"
+        ]
+      },
+      "row-hover": {
+        "role": "neutral",
+        "displayName": "Row Wash",
+        "canonical": "rgba(177, 186, 196, .06)"
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Reel title and Sistema title in the detail pane; report h2 with a muted hairline under it."
+      },
+      "subhead": {
+        "displayName": "Subhead",
+        "purpose": "Report h3."
+      },
+      "brand": {
+        "displayName": "Brand",
+        "purpose": "The lowercase lazareel wordmark in the header."
+      },
+      "reading": {
+        "displayName": "Reading",
+        "purpose": "Report body in the reader, at most 72ch."
+      },
+      "row-title": {
+        "displayName": "Row Title",
+        "purpose": "List row titles; weight 650 when the report is unread."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text; box header titles at 600, step names at 500."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Default and action buttons."
+      },
+      "button-small": {
+        "displayName": "Button Small",
+        "purpose": "Small buttons in rows, box headers, system rows and the job strip."
+      },
+      "group": {
+        "displayName": "Group",
+        "purpose": "Sticky list group headers, in Muted Ink."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Sublines, facts, step reasons, system rows, events, back links, the health pill."
+      },
+      "meta-small": {
+        "displayName": "Meta Small",
+        "purpose": "Next check, activity strip, list dates, hints, event times."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Label pills."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Data numbers inline: durations, dates, times, counts, issue ids; .93em of the context."
+      },
+      "mono-count": {
+        "displayName": "Mono Count",
+        "purpose": "Count badges after group headers."
+      },
+      "mono-key": {
+        "displayName": "Mono Key",
+        "purpose": "Keycaps (j, k)."
+      },
+      "mono-log": {
+        "displayName": "Mono Log",
+        "purpose": "Log panes for jobs and technical error details."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "spin",
+        "value": "1s linear infinite",
+        "purpose": "Rotation of the running check dot's arc (dash 14 40), the only animation in the panel. Off under prefers-reduced-motion."
+      },
+      {
+        "name": "ease-state",
+        "value": ".15s ease-out",
+        "purpose": "Button background changes and the 90 degree turn of the disclosure chevron. Off under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "list-narrow",
+        "value": "1180px"
+      },
+      {
+        "name": "single-pane",
+        "value": "860px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Slate button for every action that is not the pane's one move forward; small size in rows and box headers.",
+      "html": "<div class=\"ds-canvas\"><button class=\"ds-btn\" type=\"button\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20 11a8 8 0 1 0-2.3 5.7\"/><path d=\"M20 5v6h-6\"/></svg>Riprova</button><button class=\"ds-btn ds-btn-sm\" type=\"button\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z\"/><path d=\"M5 11a7 7 0 0 0 14 0\"/><path d=\"M12 18v3\"/></svg>Trascrivi</button><button class=\"ds-btn ds-btn-sm\" type=\"button\" disabled title=\"Un'altra trascrizione è in corso\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z\"/><path d=\"M5 11a7 7 0 0 0 14 0\"/><path d=\"M12 18v3\"/></svg>Trascrivi</button></div>",
+      "css": ".ds-canvas { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:16px; background:var(--canvas, #0d1117); color:var(--fg, #e6edf3); font:400 14px/1.5 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); } .ds-icon { width:15px; height:15px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; } .ds-btn { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 14px; font:500 14px/1 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); color:var(--fg, #e6edf3); background:var(--btn, #21262d); border:1px solid var(--btn-border, rgba(240, 246, 252, .1)); border-radius:var(--r, 6px); cursor:pointer; white-space:nowrap; text-decoration:none; transition:background-color .15s ease-out; } .ds-btn:hover { background:var(--btn-hover, #30363d); } .ds-btn:focus-visible { outline:2px solid var(--focus, #1f6feb); outline-offset:2px; } .ds-btn:disabled { opacity:.5; cursor:not-allowed; } .ds-btn.ds-btn-sm { height:28px; padding:0 10px; font-size:13px; } .ds-btn.ds-btn-go { background:var(--go, #238636); color:#fff; } .ds-btn.ds-btn-go:hover:not(:disabled) { background:var(--go-hover, #2ea043); } .ds-btn.ds-btn-link { background:none; border-color:transparent; color:var(--blue, #58a6ff); padding:0 6px; } .ds-btn.ds-btn-link:hover { background:none; text-decoration:underline; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition:none; } }"
+    },
+    {
+      "name": "Action Button",
+      "kind": "button",
+      "refersTo": "button-go",
+      "description": "Merge Green fill for the one move forward in a pane (and the header's check button).",
+      "html": "<div class=\"ds-canvas\"><button class=\"ds-btn ds-btn-go\" type=\"button\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 12a8 8 0 0 1 14-5.3\"/><path d=\"M18 3v4h-4\"/><path d=\"M20 12a8 8 0 0 1-14 5.3\"/><path d=\"M6 21v-4h4\"/></svg>Controlla nuovi reel</button><a class=\"ds-btn ds-btn-go\" href=\"#\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 3h7l5 5v13H7z\"/><path d=\"M14 3v5h5\"/><path d=\"M10 13h6\"/><path d=\"M10 17h6\"/></svg>Leggi il report</a><a class=\"ds-btn\" href=\"#\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M14 4h6v6\"/><path d=\"M20 4l-9 9\"/><path d=\"M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5\"/></svg>Apri su GitHub</a></div>",
+      "css": ".ds-canvas { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:16px; background:var(--canvas, #0d1117); color:var(--fg, #e6edf3); font:400 14px/1.5 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); } .ds-icon { width:15px; height:15px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; } .ds-btn { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 14px; font:500 14px/1 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); color:var(--fg, #e6edf3); background:var(--btn, #21262d); border:1px solid var(--btn-border, rgba(240, 246, 252, .1)); border-radius:var(--r, 6px); cursor:pointer; white-space:nowrap; text-decoration:none; transition:background-color .15s ease-out; } .ds-btn:hover { background:var(--btn-hover, #30363d); } .ds-btn:focus-visible { outline:2px solid var(--focus, #1f6feb); outline-offset:2px; } .ds-btn:disabled { opacity:.5; cursor:not-allowed; } .ds-btn.ds-btn-sm { height:28px; padding:0 10px; font-size:13px; } .ds-btn.ds-btn-go { background:var(--go, #238636); color:#fff; } .ds-btn.ds-btn-go:hover:not(:disabled) { background:var(--go-hover, #2ea043); } .ds-btn.ds-btn-link { background:none; border-color:transparent; color:var(--blue, #58a6ff); padding:0 6px; } .ds-btn.ds-btn-link:hover { background:none; text-decoration:underline; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition:none; } }"
+    },
+    {
+      "name": "Link Button",
+      "kind": "button",
+      "refersTo": "button-link",
+      "description": "Borderless blue button for in-box toggles such as folding the checks.",
+      "html": "<div class=\"ds-canvas\"><button class=\"ds-btn ds-btn-sm ds-btn-link\" type=\"button\" aria-expanded=\"false\">Mostra i passi</button><button class=\"ds-btn ds-btn-sm ds-btn-link\" type=\"button\" aria-expanded=\"true\">Nascondi i passi</button></div>",
+      "css": ".ds-canvas { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:16px; background:var(--canvas, #0d1117); color:var(--fg, #e6edf3); font:400 14px/1.5 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); } .ds-btn { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 14px; font:500 14px/1 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); color:var(--fg, #e6edf3); background:var(--btn, #21262d); border:1px solid var(--btn-border, rgba(240, 246, 252, .1)); border-radius:var(--r, 6px); cursor:pointer; white-space:nowrap; text-decoration:none; transition:background-color .15s ease-out; } .ds-btn:hover { background:var(--btn-hover, #30363d); } .ds-btn:focus-visible { outline:2px solid var(--focus, #1f6feb); outline-offset:2px; } .ds-btn:disabled { opacity:.5; cursor:not-allowed; } .ds-btn.ds-btn-sm { height:28px; padding:0 10px; font-size:13px; } .ds-btn.ds-btn-go { background:var(--go, #238636); color:#fff; } .ds-btn.ds-btn-go:hover:not(:disabled) { background:var(--go-hover, #2ea043); } .ds-btn.ds-btn-link { background:none; border-color:transparent; color:var(--blue, #58a6ff); padding:0 6px; } .ds-btn.ds-btn-link:hover { background:none; text-decoration:underline; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition:none; } }"
+    },
+    {
+      "name": "Health Pill",
+      "kind": "chip",
+      "refersTo": "health-pill",
+      "description": "Header pill that sums up the machinery in one phrase and opens Sistema; fine, warning and paused states.",
+      "html": "<div class=\"ds-canvas\" style=\"background:var(--header, #010409)\"><a class=\"ds-health\" href=\"#\"><svg class=\"ds-dot ds-dot-done\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M5 8.2l2 2L11 6\"/></svg>Tutto in ordine</a><a class=\"ds-health ds-health-warn\" href=\"#\"><svg class=\"ds-dot ds-dot-waiting\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"6.2\"/><path d=\"M8 5v3.2l2 1.3\"/></svg>yt-dlp da aggiornare</a><a class=\"ds-health ds-health-off\" href=\"#\"><svg class=\"ds-dot ds-dot-pending\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"6.2\"/></svg>Lavoro automatico sospeso</a></div>",
+      "css": ".ds-canvas { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:16px; background:var(--canvas, #0d1117); color:var(--fg, #e6edf3); font:400 14px/1.5 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); } .ds-dot { width:16px; height:16px; flex:none; display:inline-block; } .ds-dot circle { fill:none; stroke-width:1.6; } .ds-dot path { fill:none; stroke:#fff; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; } .ds-dot-done circle { fill:var(--green, #3fb950); stroke:var(--green, #3fb950); } .ds-dot-failed circle { fill:var(--red, #f85149); stroke:var(--red, #f85149); } .ds-dot-pending circle, .ds-dot-skipped circle { stroke:var(--gray, #6e7681); } .ds-dot-skipped path { stroke:var(--gray, #6e7681); } .ds-dot-waiting circle, .ds-dot-waiting path { stroke:var(--amber, #d29922); } .ds-dot-you circle { fill:var(--amber, #d29922); stroke:var(--amber, #d29922); } .ds-dot-you path { stroke:var(--header, #010409); } .ds-dot-running .ds-track { stroke:rgba(210, 153, 34, .3); } .ds-dot-running .ds-arc { stroke:var(--amber, #d29922); stroke-dasharray:14 40; transform-origin:8px 8px; animation:ds-spin 1s linear infinite; } @keyframes ds-spin { to { transform:rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .ds-dot-running .ds-arc { animation:none; } } .ds-health { display:inline-flex; align-items:center; gap:7px; height:28px; padding:0 11px 0 8px; border:1px solid var(--border, #30363d); border-radius:999px; color:var(--fg, #e6edf3); font:400 13px/1.5 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); white-space:nowrap; text-decoration:none; } .ds-health:hover { background:var(--overlay, #161b22); } .ds-health:focus-visible { outline:2px solid var(--focus, #1f6feb); outline-offset:2px; } .ds-health-warn { color:var(--amber, #d29922); border-color:rgba(210, 153, 34, .4); } .ds-health-off { color:var(--fg-muted, #9198a1); } .ds-health .ds-dot { width:14px; height:14px; }"
+    },
+    {
+      "name": "Label Pill",
+      "kind": "chip",
+      "refersTo": "label-pill",
+      "description": "Outline-only pill for the reel's label; hue at .4 for the outline, full hue for the text.",
+      "html": "<div class=\"ds-canvas\"><span class=\"ds-pill ds-pill-training\">training</span><span class=\"ds-pill ds-pill-azienda\">azienda</span><span class=\"ds-pill ds-pill-da-provare\">da-provare</span><span class=\"ds-pill ds-pill-other\">altro</span></div>",
+      "css": ".ds-canvas { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:16px; background:var(--canvas, #0d1117); color:var(--fg, #e6edf3); font:400 14px/1.5 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); } .ds-pill { display:inline-flex; align-items:center; height:20px; padding:0 8px; border-radius:999px; font:500 12px/1 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); border:1px solid; white-space:nowrap; } .ds-pill-training { color:var(--blue, #58a6ff); border-color:rgba(88, 166, 255, .4); } .ds-pill-azienda { color:var(--purple, #ab7df8); border-color:rgba(171, 125, 248, .4); } .ds-pill-da-provare { color:var(--green, #3fb950); border-color:rgba(63, 185, 80, .4); } .ds-pill-other { color:var(--fg-muted, #9198a1); border-color:var(--border, #30363d); }"
+    },
+    {
+      "name": "Check Dots",
+      "kind": "custom",
+      "refersTo": "check-dot",
+      "description": "The world's core glyph: one 16px dot per step state, and the compact row of five used in the list.",
+      "html": "<div class=\"ds-canvas\"><span class=\"ds-dot-item\"><svg class=\"ds-dot ds-dot-done\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M5 8.2l2 2L11 6\"/></svg>fatto</span><span class=\"ds-dot-item\"><svg class=\"ds-dot ds-dot-running\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle class=\"ds-track\" cx=\"8\" cy=\"8\" r=\"6.2\"/><circle class=\"ds-arc\" cx=\"8\" cy=\"8\" r=\"6.2\"/></svg>in corso</span><span class=\"ds-dot-item\"><svg class=\"ds-dot ds-dot-waiting\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"6.2\"/><path d=\"M8 5v3.2l2 1.3\"/></svg>in attesa</span><span class=\"ds-dot-item\"><svg class=\"ds-dot ds-dot-you\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M8 4.6v4.2M8 11.2v.1\"/></svg>tocca a te</span><span class=\"ds-dot-item\"><svg class=\"ds-dot ds-dot-failed\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8\"/></svg>non riuscito</span><span class=\"ds-dot-item\"><svg class=\"ds-dot ds-dot-skipped\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"6.2\"/><path d=\"M5 11l6-6\"/></svg>saltato</span><span class=\"ds-dot-item\"><svg class=\"ds-dot ds-dot-pending\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"6.2\"/></svg>da fare</span><span class=\"ds-dots\"><svg class=\"ds-dot ds-dot-done\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"Download: fatto\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M5 8.2l2 2L11 6\"/></svg><svg class=\"ds-dot ds-dot-done\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"Analisi del video: fatto\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M5 8.2l2 2L11 6\"/></svg><svg class=\"ds-dot ds-dot-done\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"Trascrizione: fatto\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M5 8.2l2 2L11 6\"/></svg><svg class=\"ds-dot ds-dot-running\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"Ricerca e report: in corso\"><circle class=\"ds-track\" cx=\"8\" cy=\"8\" r=\"6.2\"/><circle class=\"ds-arc\" cx=\"8\" cy=\"8\" r=\"6.2\"/></svg><svg class=\"ds-dot ds-dot-pending\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"Pubblicazione: da fare\"><circle cx=\"8\" cy=\"8\" r=\"6.2\"/></svg></span></div>",
+      "css": ".ds-canvas { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:16px; background:var(--canvas, #0d1117); color:var(--fg, #e6edf3); font:400 14px/1.5 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); } .ds-dot { width:16px; height:16px; flex:none; display:inline-block; } .ds-dot circle { fill:none; stroke-width:1.6; } .ds-dot path { fill:none; stroke:#fff; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; } .ds-dot-done circle { fill:var(--green, #3fb950); stroke:var(--green, #3fb950); } .ds-dot-failed circle { fill:var(--red, #f85149); stroke:var(--red, #f85149); } .ds-dot-pending circle, .ds-dot-skipped circle { stroke:var(--gray, #6e7681); } .ds-dot-skipped path { stroke:var(--gray, #6e7681); } .ds-dot-waiting circle, .ds-dot-waiting path { stroke:var(--amber, #d29922); } .ds-dot-you circle { fill:var(--amber, #d29922); stroke:var(--amber, #d29922); } .ds-dot-you path { stroke:var(--header, #010409); } .ds-dot-running .ds-track { stroke:rgba(210, 153, 34, .3); } .ds-dot-running .ds-arc { stroke:var(--amber, #d29922); stroke-dasharray:14 40; transform-origin:8px 8px; animation:ds-spin 1s linear infinite; } @keyframes ds-spin { to { transform:rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .ds-dot-running .ds-arc { animation:none; } } .ds-dot-item { display:inline-flex; align-items:center; gap:6px; margin-right:10px; color:var(--fg-muted, #9198a1); font-size:13px; } .ds-dots { display:flex; gap:3px; } .ds-dots .ds-dot { width:14px; height:14px; }"
+    },
+    {
+      "name": "Checks Box",
+      "kind": "card",
+      "refersTo": "box-header",
+      "description": "A reel's five steps read like a pull request's checks: header row with state and action, a note, one row per step with its time; folds to the header when all passed.",
+      "html": "<div class=\"ds-canvas\" style=\"flex-direction:column; align-items:stretch; gap:18px\"><div class=\"ds-box ds-box-folded\"><div class=\"ds-box-hd\"><svg class=\"ds-dot ds-dot-done\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M5 8.2l2 2L11 6\"/></svg><strong>Tutti i passi completati</strong><span class=\"ds-muted\"><span class=\"ds-mono\">4</span> min <span class=\"ds-mono\">44</span> s</span><button class=\"ds-btn ds-btn-sm ds-btn-link\" type=\"button\" aria-expanded=\"false\">Mostra i passi</button></div></div><div class=\"ds-box\"><div class=\"ds-box-hd ds-warn\"><svg class=\"ds-dot ds-dot-you\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M8 4.6v4.2M8 11.2v.1\"/></svg><strong>Serve la trascrizione con whisper</strong><button class=\"ds-btn ds-btn-sm ds-btn-go\" type=\"button\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z\"/><path d=\"M5 11a7 7 0 0 0 14 0\"/><path d=\"M12 18v3\"/></svg>Trascrivi</button></div><p class=\"ds-box-note\">Whisper gira sul tuo PC e lo tiene occupato per qualche minuto: avvialo quando ti va bene.</p><div class=\"ds-chk\"><svg class=\"ds-dot ds-dot-done\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"fatto\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M5 8.2l2 2L11 6\"/></svg><span><b>Download</b><span class=\"ds-why\">6:12</span></span><span class=\"ds-t\"><span class=\"ds-mono\">6</span> s</span></div><div class=\"ds-chk\"><svg class=\"ds-dot ds-dot-skipped\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"saltato\"><circle cx=\"8\" cy=\"8\" r=\"6.2\"/><path d=\"M5 11l6-6\"/></svg><span><b>Analisi del video</b><span class=\"ds-why\">saltata: video oltre 5 minuti</span></span><span></span></div><div class=\"ds-chk\"><svg class=\"ds-dot ds-dot-you\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"in attesa\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M8 4.6v4.2M8 11.2v.1\"/></svg><span><b>Trascrizione</b><span class=\"ds-why\">serve whisper</span></span><span></span></div><div class=\"ds-chk\"><svg class=\"ds-dot ds-dot-pending\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"da fare\"><circle cx=\"8\" cy=\"8\" r=\"6.2\"/></svg><span><b>Ricerca e report</b><span class=\"ds-why\">da fare</span></span><span></span></div><div class=\"ds-chk\"><svg class=\"ds-dot ds-dot-pending\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"da fare\"><circle cx=\"8\" cy=\"8\" r=\"6.2\"/></svg><span><b>Pubblicazione</b><span class=\"ds-why\">da fare</span></span><span></span></div></div></div>",
+      "css": ".ds-canvas { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:16px; background:var(--canvas, #0d1117); color:var(--fg, #e6edf3); font:400 14px/1.5 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); } .ds-icon { width:15px; height:15px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; } .ds-mono { font-family:var(--mono, 'Geist Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace); font-size:.93em; font-variant-numeric:tabular-nums; } .ds-dot { width:16px; height:16px; flex:none; display:inline-block; } .ds-dot circle { fill:none; stroke-width:1.6; } .ds-dot path { fill:none; stroke:#fff; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; } .ds-dot-done circle { fill:var(--green, #3fb950); stroke:var(--green, #3fb950); } .ds-dot-failed circle { fill:var(--red, #f85149); stroke:var(--red, #f85149); } .ds-dot-pending circle, .ds-dot-skipped circle { stroke:var(--gray, #6e7681); } .ds-dot-skipped path { stroke:var(--gray, #6e7681); } .ds-dot-waiting circle, .ds-dot-waiting path { stroke:var(--amber, #d29922); } .ds-dot-you circle { fill:var(--amber, #d29922); stroke:var(--amber, #d29922); } .ds-dot-you path { stroke:var(--header, #010409); } .ds-dot-running .ds-track { stroke:rgba(210, 153, 34, .3); } .ds-dot-running .ds-arc { stroke:var(--amber, #d29922); stroke-dasharray:14 40; transform-origin:8px 8px; animation:ds-spin 1s linear infinite; } @keyframes ds-spin { to { transform:rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .ds-dot-running .ds-arc { animation:none; } } .ds-btn { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 14px; font:500 14px/1 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); color:var(--fg, #e6edf3); background:var(--btn, #21262d); border:1px solid var(--btn-border, rgba(240, 246, 252, .1)); border-radius:var(--r, 6px); cursor:pointer; white-space:nowrap; text-decoration:none; transition:background-color .15s ease-out; } .ds-btn:hover { background:var(--btn-hover, #30363d); } .ds-btn:focus-visible { outline:2px solid var(--focus, #1f6feb); outline-offset:2px; } .ds-btn:disabled { opacity:.5; cursor:not-allowed; } .ds-btn.ds-btn-sm { height:28px; padding:0 10px; font-size:13px; } .ds-btn.ds-btn-go { background:var(--go, #238636); color:#fff; } .ds-btn.ds-btn-go:hover:not(:disabled) { background:var(--go-hover, #2ea043); } .ds-btn.ds-btn-link { background:none; border-color:transparent; color:var(--blue, #58a6ff); padding:0 6px; } .ds-btn.ds-btn-link:hover { background:none; text-decoration:underline; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition:none; } } .ds-box { width:100%; border:1px solid var(--border, #30363d); border-radius:var(--r, 6px); overflow:hidden; } .ds-box-hd { display:flex; align-items:center; gap:10px; min-height:46px; padding:8px 16px; background:var(--overlay, #161b22); border-bottom:1px solid var(--border, #30363d); } .ds-box-folded .ds-box-hd { border-bottom:0; } .ds-box-hd strong { font-weight:600; flex:1; } .ds-box-hd.ds-warn strong { color:var(--amber, #d29922); } .ds-box-hd.ds-bad strong { color:#ff7b72; } .ds-muted { color:var(--fg-muted, #9198a1); font-size:13px; } .ds-box-note { margin:0; padding:12px 16px; border-bottom:1px solid var(--border-muted, #21262d); color:var(--fg-muted, #9198a1); } .ds-chk { display:grid; grid-template-columns:16px minmax(0, 1fr) auto; gap:12px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--border-muted, #21262d); } .ds-chk:last-child { border-bottom:0; } .ds-chk b { font-weight:500; margin-right:8px; } .ds-why, .ds-t { color:var(--fg-muted, #9198a1); font-size:13px; } .ds-t { white-space:nowrap; }"
+    },
+    {
+      "name": "Reel Row",
+      "kind": "custom",
+      "refersTo": "list-row",
+      "description": "One reel in the list: cover, title, status line, and an end slot that holds the action, the date or the five check dots; under sticky group headers.",
+      "html": "<div class=\"ds-canvas ds-list\"><div class=\"ds-grp\">Tocca a te<span class=\"ds-count\">1</span><span class=\"ds-keys\"><kbd class=\"ds-kbd\">j</kbd><kbd class=\"ds-kbd\">k</kbd> per scorrere</span></div><div class=\"ds-it\"><span class=\"ds-cov\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 6h11a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z\"/><path d=\"M16 10l5-3v10l-5-3\"/></svg></span><span class=\"ds-txt\"><a class=\"ds-ttl\" href=\"#\"><span>Reel Instagram</span></a><span class=\"ds-sub ds-warn\">Serve whisper, video di 6:12</span></span><span class=\"ds-end\"><button class=\"ds-btn ds-btn-sm\" type=\"button\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z\"/><path d=\"M5 11a7 7 0 0 0 14 0\"/><path d=\"M12 18v3\"/></svg>Trascrivi</button></span></div><div class=\"ds-grp\">Report<span class=\"ds-count\">1</span></div><div class=\"ds-it ds-unread ds-sel\"><span class=\"ds-cov\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 6h11a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z\"/><path d=\"M16 10l5-3v10l-5-3\"/></svg></span><span class=\"ds-txt\"><a class=\"ds-ttl\" href=\"#\" aria-current=\"true\"><i class=\"ds-unread-dot\"></i><span>Un nuovo strumento per agenti di coding</span></a><span class=\"ds-sub\">Sostanza: progetto reale e attivo, da provare in un ambiente isolato.</span></span><span class=\"ds-end\"><span class=\"ds-when\"><span class=\"ds-mono\">8</span> dic</span></span></div><div class=\"ds-grp\">In lavorazione<span class=\"ds-count\">1</span></div><div class=\"ds-it\"><span class=\"ds-cov\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 6h11a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z\"/><path d=\"M16 10l5-3v10l-5-3\"/></svg></span><span class=\"ds-txt\"><a class=\"ds-ttl\" href=\"#\"><span>Video YouTube</span></a><span class=\"ds-sub\">In corso: Ricerca e report</span></span><span class=\"ds-end\"><span class=\"ds-dots\"><svg class=\"ds-dot ds-dot-done\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"Download: fatto\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M5 8.2l2 2L11 6\"/></svg><svg class=\"ds-dot ds-dot-done\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"Analisi del video: fatto\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M5 8.2l2 2L11 6\"/></svg><svg class=\"ds-dot ds-dot-done\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"Trascrizione: fatto\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M5 8.2l2 2L11 6\"/></svg><svg class=\"ds-dot ds-dot-running\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"Ricerca e report: in corso\"><circle class=\"ds-track\" cx=\"8\" cy=\"8\" r=\"6.2\"/><circle class=\"ds-arc\" cx=\"8\" cy=\"8\" r=\"6.2\"/></svg><svg class=\"ds-dot ds-dot-pending\" viewBox=\"0 0 16 16\" role=\"img\" aria-label=\"Pubblicazione: da fare\"><circle cx=\"8\" cy=\"8\" r=\"6.2\"/></svg></span></span></div></div>",
+      "css": ".ds-canvas { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:16px; background:var(--canvas, #0d1117); color:var(--fg, #e6edf3); font:400 14px/1.5 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); } .ds-icon { width:15px; height:15px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; } .ds-mono { font-family:var(--mono, 'Geist Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace); font-size:.93em; font-variant-numeric:tabular-nums; } .ds-dot { width:16px; height:16px; flex:none; display:inline-block; } .ds-dot circle { fill:none; stroke-width:1.6; } .ds-dot path { fill:none; stroke:#fff; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; } .ds-dot-done circle { fill:var(--green, #3fb950); stroke:var(--green, #3fb950); } .ds-dot-failed circle { fill:var(--red, #f85149); stroke:var(--red, #f85149); } .ds-dot-pending circle, .ds-dot-skipped circle { stroke:var(--gray, #6e7681); } .ds-dot-skipped path { stroke:var(--gray, #6e7681); } .ds-dot-waiting circle, .ds-dot-waiting path { stroke:var(--amber, #d29922); } .ds-dot-you circle { fill:var(--amber, #d29922); stroke:var(--amber, #d29922); } .ds-dot-you path { stroke:var(--header, #010409); } .ds-dot-running .ds-track { stroke:rgba(210, 153, 34, .3); } .ds-dot-running .ds-arc { stroke:var(--amber, #d29922); stroke-dasharray:14 40; transform-origin:8px 8px; animation:ds-spin 1s linear infinite; } @keyframes ds-spin { to { transform:rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .ds-dot-running .ds-arc { animation:none; } } .ds-btn { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 14px; font:500 14px/1 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); color:var(--fg, #e6edf3); background:var(--btn, #21262d); border:1px solid var(--btn-border, rgba(240, 246, 252, .1)); border-radius:var(--r, 6px); cursor:pointer; white-space:nowrap; text-decoration:none; transition:background-color .15s ease-out; } .ds-btn:hover { background:var(--btn-hover, #30363d); } .ds-btn:focus-visible { outline:2px solid var(--focus, #1f6feb); outline-offset:2px; } .ds-btn:disabled { opacity:.5; cursor:not-allowed; } .ds-btn.ds-btn-sm { height:28px; padding:0 10px; font-size:13px; } .ds-btn.ds-btn-go { background:var(--go, #238636); color:#fff; } .ds-btn.ds-btn-go:hover:not(:disabled) { background:var(--go-hover, #2ea043); } .ds-btn.ds-btn-link { background:none; border-color:transparent; color:var(--blue, #58a6ff); padding:0 6px; } .ds-btn.ds-btn-link:hover { background:none; text-decoration:underline; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition:none; } } .ds-list { display:block; padding:0; width:100%; } .ds-grp { display:flex; align-items:center; gap:8px; padding:9px 20px; background:var(--overlay, #161b22); border-bottom:1px solid var(--border, #30363d); font-size:13px; font-weight:600; color:var(--fg-muted, #9198a1); } .ds-count { font:500 12px/18px var(--mono, 'Geist Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace); padding:0 7px; border-radius:999px; background:var(--btn-hover, #30363d); color:var(--fg, #e6edf3); } .ds-keys { margin-left:auto; font-weight:400; font-size:12px; } .ds-kbd { display:inline-block; min-width:18px; margin-left:3px; padding:0 5px; font:500 11px/17px var(--mono, 'Geist Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace); text-align:center; color:var(--fg, #e6edf3); background:var(--btn, #21262d); border:1px solid var(--border, #30363d); border-bottom-width:2px; border-radius:4px; } .ds-it { position:relative; display:grid; grid-template-columns:40px minmax(0, 1fr) auto; gap:14px; align-items:center; padding:11px 20px; border-bottom:1px solid var(--border-muted, #21262d); cursor:pointer; } .ds-it:hover { background:rgba(177, 186, 196, .06); } .ds-it.ds-sel { background:var(--raised, #1c2128); } .ds-it:has(.ds-ttl:focus-visible) { outline:2px solid var(--focus, #1f6feb); outline-offset:-2px; } .ds-txt { min-width:0; } .ds-ttl { display:flex; align-items:center; gap:7px; font-weight:500; font-size:14.5px; color:var(--fg, #e6edf3); text-decoration:none; outline:none; } .ds-ttl::after { content:''; position:absolute; inset:0; } .ds-ttl span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .ds-unread .ds-ttl { font-weight:650; } .ds-unread-dot { width:8px; height:8px; border-radius:50%; background:var(--blue, #58a6ff); flex:none; } .ds-sub { display:block; color:var(--fg-muted, #9198a1); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .ds-sub.ds-warn { color:var(--amber, #d29922); } .ds-sub.ds-bad { color:#ff7b72; } .ds-end { position:relative; z-index:1; display:flex; align-items:center; gap:10px; } .ds-when { font-size:12.5px; color:var(--fg-muted, #9198a1); white-space:nowrap; } .ds-cov { display:grid; place-items:center; width:40px; height:58px; border-radius:5px; overflow:hidden; background:var(--overlay, #161b22); border:1px solid var(--border-muted, #21262d); color:var(--gray, #6e7681); } .ds-cov .ds-icon { width:18px; height:18px; } .ds-dots { display:flex; gap:3px; } .ds-dots .ds-dot { width:14px; height:14px; }"
+    },
+    {
+      "name": "Header Bar",
+      "kind": "nav",
+      "refersTo": "header-bar",
+      "description": "Sticky black bar: wordmark, health pill, next check, and the green check button on the right.",
+      "html": "<div class=\"ds-canvas\" style=\"padding:0\"><header class=\"ds-top\"><a class=\"ds-brand\" href=\"#\">lazareel</a><a class=\"ds-health\" href=\"#\"><svg class=\"ds-dot ds-dot-done\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"7.2\"/><path d=\"M5 8.2l2 2L11 6\"/></svg>Tutto in ordine</a><span class=\"ds-next\">prossimo controllo <span class=\"ds-mono\">20:00</span></span><button class=\"ds-btn ds-btn-go\" type=\"button\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 12a8 8 0 0 1 14-5.3\"/><path d=\"M18 3v4h-4\"/><path d=\"M20 12a8 8 0 0 1-14 5.3\"/><path d=\"M6 21v-4h4\"/></svg>Controlla nuovi reel</button></header></div>",
+      "css": ".ds-canvas { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:16px; background:var(--canvas, #0d1117); color:var(--fg, #e6edf3); font:400 14px/1.5 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); } .ds-icon { width:15px; height:15px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; } .ds-mono { font-family:var(--mono, 'Geist Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace); font-size:.93em; font-variant-numeric:tabular-nums; } .ds-dot { width:16px; height:16px; flex:none; display:inline-block; } .ds-dot circle { fill:none; stroke-width:1.6; } .ds-dot path { fill:none; stroke:#fff; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; } .ds-dot-done circle { fill:var(--green, #3fb950); stroke:var(--green, #3fb950); } .ds-dot-failed circle { fill:var(--red, #f85149); stroke:var(--red, #f85149); } .ds-dot-pending circle, .ds-dot-skipped circle { stroke:var(--gray, #6e7681); } .ds-dot-skipped path { stroke:var(--gray, #6e7681); } .ds-dot-waiting circle, .ds-dot-waiting path { stroke:var(--amber, #d29922); } .ds-dot-you circle { fill:var(--amber, #d29922); stroke:var(--amber, #d29922); } .ds-dot-you path { stroke:var(--header, #010409); } .ds-dot-running .ds-track { stroke:rgba(210, 153, 34, .3); } .ds-dot-running .ds-arc { stroke:var(--amber, #d29922); stroke-dasharray:14 40; transform-origin:8px 8px; animation:ds-spin 1s linear infinite; } @keyframes ds-spin { to { transform:rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .ds-dot-running .ds-arc { animation:none; } } .ds-btn { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 14px; font:500 14px/1 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); color:var(--fg, #e6edf3); background:var(--btn, #21262d); border:1px solid var(--btn-border, rgba(240, 246, 252, .1)); border-radius:var(--r, 6px); cursor:pointer; white-space:nowrap; text-decoration:none; transition:background-color .15s ease-out; } .ds-btn:hover { background:var(--btn-hover, #30363d); } .ds-btn:focus-visible { outline:2px solid var(--focus, #1f6feb); outline-offset:2px; } .ds-btn:disabled { opacity:.5; cursor:not-allowed; } .ds-btn.ds-btn-sm { height:28px; padding:0 10px; font-size:13px; } .ds-btn.ds-btn-go { background:var(--go, #238636); color:#fff; } .ds-btn.ds-btn-go:hover:not(:disabled) { background:var(--go-hover, #2ea043); } .ds-btn.ds-btn-link { background:none; border-color:transparent; color:var(--blue, #58a6ff); padding:0 6px; } .ds-btn.ds-btn-link:hover { background:none; text-decoration:underline; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition:none; } } .ds-health { display:inline-flex; align-items:center; gap:7px; height:28px; padding:0 11px 0 8px; border:1px solid var(--border, #30363d); border-radius:999px; color:var(--fg, #e6edf3); font:400 13px/1.5 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); white-space:nowrap; text-decoration:none; } .ds-health:hover { background:var(--overlay, #161b22); } .ds-health:focus-visible { outline:2px solid var(--focus, #1f6feb); outline-offset:2px; } .ds-health-warn { color:var(--amber, #d29922); border-color:rgba(210, 153, 34, .4); } .ds-health-off { color:var(--fg-muted, #9198a1); } .ds-health .ds-dot { width:14px; height:14px; } .ds-top { display:flex; align-items:center; gap:14px; height:56px; padding:0 24px; background:var(--header, #010409); border-bottom:1px solid var(--border, #30363d); width:100%; } .ds-brand { font-weight:700; font-size:17px; letter-spacing:-.01em; color:var(--fg, #e6edf3); text-decoration:none; } .ds-next { color:var(--fg-muted, #9198a1); font-size:12.5px; white-space:nowrap; } .ds-top .ds-btn-go { margin-left:auto; }"
+    },
+    {
+      "name": "Schedule Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Form row from the schedule editor: checkbox, selects and a text field on the canvas with 6px corners; hint and error lines below.",
+      "html": "<div class=\"ds-canvas\"><div class=\"ds-field\"><input class=\"ds-check\" type=\"checkbox\" id=\"ds-f-hourly\" checked><label for=\"ds-f-hourly\">Ogni ora dalle</label><select class=\"ds-select\" aria-label=\"Ogni ora dalle\"><option>8</option></select><span>alle</span><select class=\"ds-select\" aria-label=\"alle\"><option>23</option></select></div><div class=\"ds-field\"><label for=\"ds-f-extra\">Anche alle ore</label><input class=\"ds-input\" type=\"text\" id=\"ds-f-extra\" inputmode=\"numeric\" value=\"3\"><p class=\"ds-hint\">Ore singole separate da virgole, per esempio 3 oppure 3, 6.</p><p class=\"ds-form-error\" role=\"alert\">Le ore in più devono essere numeri da 0 a 23.</p></div></div>",
+      "css": ".ds-canvas { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:16px; background:var(--canvas, #0d1117); color:var(--fg, #e6edf3); font:400 14px/1.5 var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); } .ds-field { display:flex; flex-wrap:wrap; align-items:center; gap:8px; } .ds-select, .ds-input { font:14px var(--sans, 'Mona Sans', 'Segoe UI', system-ui, -apple-system, sans-serif); color:var(--fg, #e6edf3); background:var(--canvas, #0d1117); border:1px solid var(--border, #30363d); border-radius:var(--r, 6px); padding:5px 8px; } .ds-select:focus-visible, .ds-input:focus-visible, .ds-check:focus-visible { outline:2px solid var(--focus, #1f6feb); outline-offset:2px; } .ds-check { accent-color:var(--go, #238636); width:16px; height:16px; margin:0; } .ds-hint { flex-basis:100%; margin:0; color:var(--fg-muted, #9198a1); font-size:12.5px; } .ds-form-error { flex-basis:100%; margin:0; color:#ff7b72; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Checks Tab",
+    "overview": "The lazareel panel borrows a status screen developers already read without effort: the checks on a pull request. Every reel is a run of five steps (download, video analysis, transcription, research and report, publish), and each step is a small round dot that is green, amber, spinning amber or red, with its time set on the right. The page is dark, dense and quiet, built from GitHub-dark neutrals, 1px hairlines and one tonal step per layer, so a glance at the list says what needs the owner, what is new to read and what is still running.\n\nWords are set in Mona Sans and the numbers that carry data in Geist Mono, often inside the same phrase, so durations, times, dates and issue ids line up like a CI log while the words around them stay easy to read. Color is kept for meaning: status hues for check states, one action green for the button that moves work forward, link blue for navigation and for what is new. Surfaces carry no chroma. The panel is dark only (`color-scheme: dark`); no light variant exists.\n\nThe world refuses two things by name: the admin dashboard of stat tiles and sidebars, and the glossy media gallery. Covers stay small portrait thumbnails, and a bordered box always holds a header row and a list of rows, like a checks box. The tab stays open all day, so nothing moves unless a step is actually running.",
+    "keyCharacteristics": [
+      "Dark only: blue-tinted near-blacks from #010409 to #30363d, one cool off-white for text.",
+      "The pipeline as checks: five dots per reel, always in step order, each with a state and a time.",
+      "Mona Sans for words, Geist Mono for the numbers that carry data, both self-hosted as variable fonts.",
+      "Flat: hairlines and tonal steps, no shadows, no gradients.",
+      "6px corners for every rectangle, full pills for labels and counts, circles only for states.",
+      "Calm: one animation in the whole panel (the running arc), switched off under reduced motion."
+    ],
+    "rules": [
+      {
+        "name": "The Chroma Means Something Rule",
+        "body": "Every saturated color on screen is a check state, the action green, a link, a label, or an activity cell. Surfaces, headers and dividers stay neutral; a colored background appears only as a translucent wash on the error banner or on a fresh activity row.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tint by Alpha Rule",
+        "body": "Derived tints are a token hue at a fixed alpha: .4 for outlines (labels, the warning health pill, selection), .3 for the running track, .1 for the danger wash, .06 to .08 for hover and fresh-row washes.",
+        "section": "colors"
+      },
+      {
+        "name": "The Numbers in Mono Rule",
+        "body": "Numbers that stand as data are set in Geist Mono at .93em with tabular figures: step durations, the length and issue id in the facts line, list dates, counts, event timestamps, next-check times, activity totals. The words beside them stay in Mona Sans on the same line. Status sentences (sublines, box header titles, notes, step reasons, the health pill) currently keep their numbers in the sans. Whole runs of mono are for literal machine text only: logs, code, cron lines, keycaps.",
+        "section": "typography"
+      },
+      {
+        "name": "The Weight Before Size Rule",
+        "body": "The ramp moves in small steps, from 11px to 22px and never larger. Hierarchy comes from weight (400, 500, 600, 650 for unread, 700 for the wordmark) and from ink (Ink against Muted Ink), not from big type.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline and One Step Rule",
+        "body": "Separate regions with a 1px hairline (#30363d around and between regions, #21262d between rows) and at most one tonal step. Never a shadow.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Round Means State Rule",
+        "body": "Only check dots and the unread dot are circles; a circle on this canvas always reports a state.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do show every reel's pipeline as check dots in fixed step order (download, video analysis, transcription, research and report, publish), with the time of each step on the right.",
+      "Do set numbers that stand as data (durations, dates, times, counts, issue ids) in Geist Mono at .93em with tabular figures, and keep the words beside them in Mona Sans.",
+      "Do separate with 1px hairlines (#30363d around and between regions, #21262d between rows) and one tonal step.",
+      "Do keep one Merge Green (#238636) button per pane, plus the header's check button.",
+      "Do fold a checks box whose steps all passed down to its header row.",
+      "Do use 6px corners for anything rectangular, full pills for labels and counts, and circles only for states.",
+      "Do give every interactive element the 2px Focus Blue (#1f6feb) outline.",
+      "Do stop the running arc and every transition under `prefers-reduced-motion`."
+    ],
+    "donts": [
+      "Don't use green, amber or red for surfaces or decoration. Amber and red always mean a state; green also marks the action button, the da-provare label and the activity cells.",
+      "Don't add shadows, gradients, blur or glow; the panel is flat.",
+      "Don't build dashboard furniture: no navigation sidebar, no stat tiles or KPI cards. A bordered box always has a header row and a list of rows.",
+      "Don't turn covers into a gallery: they stay portrait thumbnails (40 by 58px in the list, 84 by 122px on the reel), never a grid of images.",
+      "Don't set running words in Geist Mono; whole lines of mono belong to logs, code, cron lines and keycaps.",
+      "Don't animate anything while nothing is running; the tab stays open all day.",
+      "Don't load fonts, icons or images from a CDN; fonts are self-hosted and icons are inline SVG."
+    ]
+  }
+}

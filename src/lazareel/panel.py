@@ -15,7 +15,9 @@ from __future__ import annotations
 import hmac
 import json
 import logging
+import re
 import secrets
+import shutil
 import subprocess
 import sys
 import threading
@@ -50,10 +52,13 @@ def job_args(name: str, issue: int | None = None) -> list[str]:
     if name == "collect":
         return ["run", "--ignore-pause"]
     return ["transcribe", "--ignore-pause", "--issue", str(issue)]
+COVER_WIDTH = 360  # px: a frame of the local video shown as the reel's cover
+FONT_NAME = re.compile(r"^[a-z0-9-]+\.woff2$")
 HEADERS = {
     "Content-Security-Policy": (
-        "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; "
-        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        # img-src blob: the page fetches covers with the token header and shows them as blob URLs
+        "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; "
+        "font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     ),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -131,6 +136,8 @@ class Panel:
         self.lock = threading.Lock()
         self.vault = Vault(cfg, None)
         self.cache: dict[Path, tuple[float, Any]] = {}
+        self.covers = threading.Semaphore(2)  # at most two ffmpeg at once when the page asks for many covers
+        self.cover_failed: set[tuple[str, float]] = set()  # (item key, download.json mtime): not retried
 
     # data
 
@@ -241,6 +248,54 @@ class Panel:
         text = path.read_text(errors="replace")
         return 200, {"issue": issue, "markdown": text[:MAX_REPORT], "truncated": len(text) > MAX_REPORT,
                      "github_url": github_url}
+
+    def cover(self, issue: int) -> bytes | None:
+        """A JPEG frame of the item's local video (item_dir/cover.jpg), made with ffmpeg the first time it is asked
+        for. None when the item has no downloaded video or ffmpeg cannot read it."""
+        state = self.state()
+        try:
+            item = state.get_item(issue)
+        finally:
+            state.close()
+        if not item or not item.platform:
+            return None
+        base = self.cfg.items_dir.resolve()
+        item_dir = (base / item.key).resolve()
+        if base not in item_dir.parents:
+            return None
+        path = item_dir / "cover.jpg"
+        if path.is_file():
+            return path.read_bytes()
+        info_path = item_dir / "download.json"
+        try:
+            failed_key = (item.key, info_path.stat().st_mtime)
+        except OSError:
+            return None  # not downloaded yet
+        if failed_key in self.cover_failed or not shutil.which("ffmpeg"):
+            return None
+        media = ((read_json(info_path, self.cache) or {}).get("media") or [{}])[0]
+        video = (item_dir / str(media.get("file") or "")).resolve()
+        if item_dir not in video.parents or not video.is_file():
+            self.cover_failed.add(failed_key)
+            return None
+        duration = float(media.get("duration") or 0)
+        at = min(max(duration * 0.15, 1.0), max(duration - 0.5, 0.0)) if duration else 0.0
+        tmp = item_dir / "cover.tmp.jpg"
+        with self.covers:
+            if path.is_file():  # made by another request while this one waited
+                return path.read_bytes()
+            proc = subprocess.run(
+                ["ffmpeg", "-v", "error", "-y", "-ss", f"{at:.2f}", "-i", str(video), "-frames:v", "1",
+                 "-vf", f"thumbnail=30,scale='min({COVER_WIDTH},iw)':-2", "-q:v", "4", str(tmp)],
+                capture_output=True, text=True, timeout=60,
+            )
+            if proc.returncode != 0 or not tmp.is_file():
+                log.warning("panel: cover of #%s failed: %s", issue, proc.stderr.strip()[:200])
+                tmp.unlink(missing_ok=True)
+                self.cover_failed.add(failed_key)
+                return None
+            tmp.replace(path)
+        return path.read_bytes()
 
     def events(self, after: int, limit: int = 100) -> list[dict[str, Any]]:
         state = self.state()
@@ -358,6 +413,13 @@ def make_handler(panel: Panel) -> type[BaseHTTPRequestHandler]:
                     return
                 name, ctype = static[url.path]
                 return self.send(200, (STATIC / name).read_bytes(), ctype)
+            if url.path.startswith("/fonts/"):
+                if not self.allowed(api=False):
+                    return
+                name = url.path.removeprefix("/fonts/")
+                if not FONT_NAME.match(name) or not (STATIC / "fonts" / name).is_file():
+                    return self.json(404, {"error": "not found"})
+                return self.send(200, (STATIC / "fonts" / name).read_bytes(), "font/woff2")
             if not self.allowed(api=True):
                 return
             query = parse_qs(url.query)
@@ -375,6 +437,19 @@ def make_handler(panel: Panel) -> type[BaseHTTPRequestHandler]:
                 except ValueError:
                     return self.json(400, {"error": "bad issue"})
                 return self.json(*panel.report(issue))
+            if url.path == "/api/cover":
+                try:
+                    issue = int(query.get("issue", [""])[0])
+                except ValueError:
+                    return self.json(400, {"error": "bad issue"})
+                image = panel.cover(issue)
+                if image is None:  # 204, not 404: a reel without a video is normal, not an error
+                    self.send_response(204)
+                    for key, value in HEADERS.items():
+                        self.send_header(key, value)
+                    self.end_headers()
+                    return None
+                return self.send(200, image, "image/jpeg")
             if url.path == "/api/log":
                 name = query.get("job", [""])[0]
                 if name not in JOBS:

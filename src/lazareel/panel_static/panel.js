@@ -105,7 +105,7 @@ const STRINGS = {
     errUnavailable: "Il video non è disponibile: privato, rimosso o bloccato.",
     errLimit: "Limite di utilizzo o quota esaurita: riprende da solo dopo il reset.",
     errOverload: "Il servizio era sovraccarico in quel momento.",
-    errLogin: "Claude non risulta collegato: apri un terminale, lancia claude e rifai il login.",
+    errLogin: "Claude non risulta collegato: rifai il login di claude da un terminale, oppure controlla il token indicato in LAZAREEL_CLAUDE_TOKEN_FILE.",
     errGuard: "Il controllo privacy ha fermato il report per sicurezza.",
     errNoWeb: "Nessuna ricerca web è riuscita, quindi il report non avrebbe avuto fonti verificate.",
     errOther: "Errore imprevisto: i dettagli tecnici dicono cosa è successo.",
@@ -122,6 +122,7 @@ const STRINGS = {
     until: (m, w) => `${m} (fino a ${w})`,
     resumeNow: "Riprova subito",
     claudeName: "Claude, ricerca e report", claudeOk: "Pronto.",
+    claudeAccount: (a) => a ? `Account: token ${a}.` : "Account: il login di claude.",
     claudePaused: (w) => `Limite di utilizzo raggiunto: i report ripartono ${w}.`,
     whisperName: "Whisper, trascrizione sul PC", whisperNone: "Nessun reel da trascrivere.",
     whisperQueue: (n) => `${n === 1 ? "1 reel aspetta" : `${n} reel aspettano`}: premi Trascrivi sul reel.`,
@@ -256,7 +257,7 @@ const STRINGS = {
     errUnavailable: "The video is not available: private, removed or blocked.",
     errLimit: "Usage limit or quota reached: it resumes by itself after the reset.",
     errOverload: "The service was overloaded at that moment.",
-    errLogin: "Claude is not logged in: open a terminal, run claude and log in again.",
+    errLogin: "Claude is not logged in: log in again with claude in a terminal, or check the token named in LAZAREEL_CLAUDE_TOKEN_FILE.",
     errGuard: "The privacy guard stopped the report to be safe.",
     errNoWeb: "No web search worked, so the report would have had no verified sources.",
     errOther: "Unexpected error: the technical details say what happened.",
@@ -273,6 +274,7 @@ const STRINGS = {
     until: (m, w) => `${m} (until ${w})`,
     resumeNow: "Try again now",
     claudeName: "Claude, research and report", claudeOk: "Ready.",
+    claudeAccount: (a) => a ? `Account: token ${a}.` : "Account: the claude login.",
     claudePaused: (w) => `Usage limit reached: reports resume ${w}.`,
     whisperName: "Whisper, transcription on the PC", whisperNone: "No reel to transcribe.",
     whisperQueue: (n) => `${n === 1 ? "1 reel waits" : `${n} reels wait`}: press Transcribe on the reel.`,
@@ -1087,7 +1089,7 @@ function servicesBox(state) {
   rows.push(state.claude_paused_until
     ? sysRow("waiting", S.claudeName, S.claudePaused(whenText(state.claude_paused_until)),
       [button(S.resumeNow, () => act({ action: "resume_claude" }), { kind: "sm" })])
-    : sysRow("done", S.claudeName, S.claudeOk));
+    : sysRow("done", S.claudeName, `${S.claudeOk} ${S.claudeAccount(state.claude_account)}`));
   const trIssue = state.transcribing[0] || (state.jobs.transcribe && state.jobs.transcribe.running ? state.jobs.transcribe.issue : null);
   if (transcribeBusy(state)) rows.push(sysRow("running", S.whisperName, S.whisperRunning(trIssue)));
   else if (state.whisper_queue) rows.push(sysRow("you", S.whisperName, S.whisperQueue(state.whisper_queue)));

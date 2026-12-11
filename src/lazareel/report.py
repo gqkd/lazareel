@@ -95,9 +95,20 @@ class ReportError(RuntimeError):
 # claude invocation
 
 
-def clean_env(environ: dict[str, str] | None = None) -> dict[str, str]:
+def clean_env(environ: dict[str, str] | None = None, token_file: Path | None = None) -> dict[str, str]:
+    """token_file (LAZAREEL_CLAUDE_TOKEN_FILE): an OAuth token of another Claude account, for example one made with
+    `claude setup-token`; the session runs on that account instead of the claude login. Claude Code still attaches
+    the email of the stored login (~/.claude.json) to it (seen for real), so the guard keeps reading that one."""
     environ = os.environ if environ is None else environ
     env = {k: environ[k] for k in ENV_KEEP if environ.get(k)}
+    if token_file is not None:
+        try:
+            token = token_file.read_text().strip()
+        except OSError:
+            token = ""
+        if not token:
+            raise ReportError(f"the Claude token file cannot be read or is empty: {token_file} (LAZAREEL_CLAUDE_TOKEN_FILE)")
+        env["CLAUDE_CODE_OAUTH_TOKEN"] = token
     env.setdefault("LANG", "C.UTF-8")
     env["TERM"] = "dumb"
     env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1"
@@ -330,7 +341,7 @@ def run_claude(
     cmd = claude_command(tools, schema, system_prompt, cfg, settings, model)
     started = time.monotonic()
     proc = subprocess.Popen(
-        cmd, cwd=cwd, env=clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        cmd, cwd=cwd, env=clean_env(token_file=cfg.claude_token_file), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, start_new_session=True,  # own process group: a timeout kills claude and its children
     )
     try:

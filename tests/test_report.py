@@ -49,6 +49,21 @@ def test_clean_env_keeps_only_what_claude_needs():
     assert env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] == "1" and env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"
 
 
+def test_a_token_file_picks_the_claude_account_and_nothing_else_leaks(tmp_path):
+    token = tmp_path / "work.token"
+    token.write_text("sk-ant-oat01-example\n")
+    env = clean_env({"HOME": "/h", "PATH": "/bin", "CLAUDE_CODE_OAUTH_TOKEN": "from-the-shell",
+                     "ANTHROPIC_API_KEY": "k"}, token_file=token)
+    assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "sk-ant-oat01-example" and "ANTHROPIC_API_KEY" not in env
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in clean_env({"HOME": "/h", "CLAUDE_CODE_OAUTH_TOKEN": "from-the-shell"})
+    for bad in (tmp_path / "missing.token", tmp_path / "empty.token"):
+        if bad.name == "empty.token":
+            bad.write_text("\n")
+        with pytest.raises(ReportError, match="LAZAREEL_CLAUDE_TOKEN_FILE") as err:
+            clean_env({"HOME": "/h"}, token_file=bad)
+        assert not err.value.transient
+
+
 def test_research_command_has_only_web_tools(tmp_path):
     cmd = claude_command(RESEARCH_TOOLS, {"type": "object"}, "sys", make_cfg(tmp_path), settings='{"hooks": {}}')
     assert "--restricted" in cmd and "--strict-mcp-config" in cmd

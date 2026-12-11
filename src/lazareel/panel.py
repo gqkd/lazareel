@@ -219,6 +219,7 @@ class Panel:
                     {"model": m, "paused_until": gemini_pauses(state).get(m)} for m in self.cfg.gemini_models
                 ],
                 "claude_paused_until": claude_paused_until(state) or None,
+                "claude_account": self.cfg.claude_token_file.stem if self.cfg.claude_token_file else None,
                 "schedule": schedule,
                 "schedule_source": source,
                 "next_runs": {job: cron.next_run(exprs, now) for job, exprs in schedule.items()},

@@ -3,6 +3,7 @@ import json
 import shutil
 import subprocess
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -78,7 +79,7 @@ def server(tmp_path):
         data_dir=tmp_path, db_path=tmp_path / "s.db", logs_dir=tmp_path, report_language="it",
         gemini_models=("model-a",), schedule_collect=("0 8 * * *",), schedule_transcribe=("0 2 * * *",),
         vault_repo="someone/vault", vault_branch="main", vault_dir=tmp_path / "vault", max_attempts=3,
-        vision_max_duration_s=300,
+        vision_max_duration_s=300, claude_token_file=Path("/x/reports.token"),
     )
     state = State(cfg.db_path)
     state.add_item(issue=7, issue_url="https://github.com/someone/vault/issues/7", issue_created_at="2026-01-01T00:00:00Z",
@@ -157,6 +158,7 @@ def test_state_and_events_carry_text_as_data(server):
     state = json.loads(body)
     items = {i["issue"]: i for i in state["items"]}
     assert status == 200 and [i["issue"] for i in state["items"]] == [9, 8, 7] and state["last_event_id"] == 1
+    assert state["claude_account"] == "reports"  # the token file name, never the token
     assert items[8]["can_transcribe"] and not items[7]["can_transcribe"]
     assert not items[9]["can_transcribe"]  # attempts used up: retry first
     assert state["whisper_queue"] == 1 and state["transcribing"] == []

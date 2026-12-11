@@ -89,6 +89,7 @@ class Config:
     failed_label: str
     max_short_side: int
     cookies_file: Path | None
+    claude_token_file: Path | None  # LAZAREEL_CLAUDE_TOKEN_FILE: the account the reports use
     whisper_model: str
     whisper_compute_type: str
     whisper_threads: int
@@ -213,6 +214,7 @@ def load_config(path: Path | None = None) -> Config:
         failed_label=c["labels"]["failed"],
         max_short_side=int(c["download"]["max_short_side"]),
         cookies_file=_path(os.environ.get("LAZAREEL_COOKIES_FILE")),
+        claude_token_file=_path(os.environ.get("LAZAREEL_CLAUDE_TOKEN_FILE")),
         whisper_model=c["transcription"]["whisper_model"],
         whisper_compute_type=c["transcription"]["compute_type"],
         whisper_threads=int(c["transcription"]["cpu_threads"]),

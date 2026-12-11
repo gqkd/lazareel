@@ -120,6 +120,8 @@ def cmd_status(cfg: Config, args: argparse.Namespace) -> int:
     version, age = ytdlp_version()
     old = f" (released {age} days ago: consider updating it, see README)" if age is not None and age > 30 else ""
     print(f"yt-dlp {version}{old}")
+    account = f"the token in {cfg.claude_token_file}" if cfg.claude_token_file else "the claude login"
+    print(f"Claude account for reports: {account}")
     claude_until = claude_paused_until(state)
     if claude_until:
         print(f"Claude usage limit: reports paused until {time.strftime('%Y-%m-%d %H:%M', time.localtime(claude_until))}")

@@ -64,3 +64,11 @@ schedule:                            # cron expressions; apply with: lazareel cr
 
 panel:
   port: 8642                         # lazareel serve: http://localhost:<port>/ (127.0.0.1 only)
+
+categories:                          # your own categories: tabs of the panel, sections of INDEX.md
+  default: null                      # where a reel goes when none fits (null: "Da smistare", or "To sort" in English)
+  items: {}                          # name: one line on what goes there (Claude reads it to choose); empty: no categories
+  # items:
+  #   Agents: coding agents, Claude Code, skills, MCP servers
+  #   Self-hosted: things to install and run at home
+  #   Design: UI, design systems, design tools

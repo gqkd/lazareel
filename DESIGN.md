@@ -424,6 +424,7 @@ The checks box is the panel's container, used for a reel's steps and for Sistema
 ### Navigation
 - **Header bar:** Header Black, 56px, sticky, 24px gutters, hairline under, 14px gaps: the wordmark, the health pill, the next check in Muted Ink (Meta Small), and the green Controlla nuovi reel button with its sync icon pushed to the right.
 - **List groups:** Tocca a te, Report, In lavorazione, Archivio, in that order, as sticky Overlay Slate headers with a count badge. After 30 reports a full-width link row offers the rest.
+- **Category tabs:** with categories configured, the Report group opens with an underline nav: Tutti, then one tab per category, each with a count badge and a 6px Link Blue dot when it holds unread reports. The open tab is in Ink at 600 with a 2px Link Blue underline; empty tabs at .55 opacity; the row scrolls sideways when it does not fit. The reel's category is a small native select in the facts line (Button Gray, 24px, 6px corners).
 - **Keyboard:** j and k (and the arrow keys inside the list) move the selection; Escape steps back from a report to its reel and from a reel to the list.
 - **Back links:** 13px Link Blue with a back-arrow icon.
 

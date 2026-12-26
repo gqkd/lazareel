@@ -63,7 +63,15 @@ DEFAULTS: dict[str, Any] = {
     "panel": {
         "port": 8642,  # lazareel serve listens on 127.0.0.1:<port>
     },
+    "categories": {
+        "default": None,  # where a reel goes when no category fits; None: "Da smistare" (it), "To sort" (en)
+        "items": {},  # name -> one line on what goes there; empty: no categories
+    },
 }
+
+DEFAULT_CATEGORY = {"it": "Da smistare", "en": "To sort"}
+MAX_CATEGORY_NAME = 40
+MAX_CATEGORY_DESCRIPTION = 300
 
 
 @dataclass(frozen=True)
@@ -73,6 +81,30 @@ class LabelSpec:
     description: str
     overlay: Path | None = None  # extra report instructions for this label; missing file: base report
     model: str | None = None  # claude model for this label's reports (None: report.model)
+
+
+@dataclass(frozen=True)
+class Categories:
+    """The user's categories: tabs of the panel and sections of INDEX.md. Claude picks one for each report, the
+    user can change it. No items: the feature is off."""
+    items: tuple[tuple[str, str], ...] = ()  # (name, description) in the order of config.yaml
+    default: str = DEFAULT_CATEGORY["it"]
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.items)
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """Every category a reel can be in, in order; the default one last unless it is listed."""
+        names = tuple(name for name, _ in self.items)
+        return names if self.default in names else (*names, self.default)
+
+    def resolve(self, name: str | None) -> str | None:
+        """The category to show: a removed or unknown one becomes the default; None when the feature is off."""
+        if not self.enabled:
+            return None
+        return name if name in self.names else self.default
 
 
 @dataclass(frozen=True)
@@ -106,6 +138,7 @@ class Config:
     schedule_collect: tuple[str, ...]
     schedule_transcribe: tuple[str, ...]
     panel_port: int = 8642
+    categories: Categories = Categories()
 
     @property
     def items_dir(self) -> Path:
@@ -170,6 +203,34 @@ def _port(value: Any) -> int:
     return port
 
 
+def _category_name(value: Any, what: str) -> str:
+    name = " ".join(str(value or "").split())
+    if not name or len(name) > MAX_CATEGORY_NAME:
+        raise SystemExit(f"config: {what} must be a name of 1 to {MAX_CATEGORY_NAME} characters, not {value!r}")
+    return name
+
+
+def _categories(c: dict, lang: str) -> Categories:
+    """categories.items as a mapping (name: description) or a plain list of names."""
+    raw = c.get("items") or {}
+    pairs = raw.items() if isinstance(raw, dict) else ((name, "") for name in raw)
+    items: list[tuple[str, str]] = []
+    for name, description in pairs:
+        name = _category_name(name, "a category")
+        if name.lower() in {n.lower() for n, _ in items}:
+            raise SystemExit(f"config: the category {name!r} is listed twice")
+        description = " ".join(str(description or "").split())
+        if len(description) > MAX_CATEGORY_DESCRIPTION:
+            raise SystemExit(f"config: the description of {name!r} is longer than {MAX_CATEGORY_DESCRIPTION} characters")
+        items.append((name, description))
+    default = c.get("default")
+    default = _category_name(default, "categories.default") if default else DEFAULT_CATEGORY.get(lang, "To sort")
+    for name, _ in items:  # the default may be listed with a description: use its spelling
+        if name.lower() == default.lower():
+            default = name
+    return Categories(tuple(items), default)
+
+
 def default_config_path() -> Path:
     env = os.environ.get("LAZAREEL_CONFIG")
     return Path(env).expanduser() if env else Path.cwd() / "config.yaml"
@@ -231,4 +292,5 @@ def load_config(path: Path | None = None) -> Config:
         schedule_collect=tuple(c["schedule"]["collect"] or ()),
         schedule_transcribe=tuple(c["schedule"]["transcribe"] or ()),
         panel_port=_port(c["panel"]["port"]),
+        categories=_categories(c["categories"] or {}, c["report"]["language"]),
     )

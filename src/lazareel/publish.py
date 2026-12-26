@@ -15,8 +15,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .config import Config
+from .config import Categories, Config
 from .gh import GitHub
+from .report import set_category_line
 from .state import Item
 from .texts import t
 
@@ -89,12 +90,8 @@ def build_meta(
     }
 
 
-def render_index(metas: list[tuple[str, dict[str, Any]]], lang: str) -> str:
-    lines = [f"# {t(lang, 'index_title')}", ""]
-    if not metas:
-        return "\n".join(lines + [t(lang, "index_empty"), ""])
-    lines += [t(lang, "index_columns"), "|---|---|---|---|---|"]
-    rows = sorted(metas, key=lambda fm: (fm[1].get("shared_at") or "", fm[0]), reverse=True)
+def index_table(rows: list[tuple[str, dict[str, Any]]], lang: str) -> list[str]:
+    lines = [t(lang, "index_columns"), "|---|---|---|---|---|"]
     for folder, meta in rows:
         report = meta.get("report") or {}
         date = (meta.get("shared_at") or "")[:10]
@@ -102,7 +99,22 @@ def render_index(metas: list[tuple[str, dict[str, Any]]], lang: str) -> str:
         verdict = report.get("verdict") or t(lang, "na")
         link = f"[{t(lang, 'open')}]({folder}/report.md)"
         lines.append(f"| {cell(date)} | {cell(meta.get('label'))} | {cell(title)} | {cell(verdict)} | {link} |")
-    return "\n".join(lines + [""])
+    return lines
+
+
+def render_index(metas: list[tuple[str, dict[str, Any]]], lang: str, categories: Categories | None = None) -> str:
+    """One table, newest first; with categories, one section per category in the order of config.yaml."""
+    lines = [f"# {t(lang, 'index_title')}", ""]
+    if not metas:
+        return "\n".join(lines + [t(lang, "index_empty"), ""])
+    rows = sorted(metas, key=lambda fm: (fm[1].get("shared_at") or "", fm[0]), reverse=True)
+    if not categories or not categories.enabled:
+        return "\n".join(lines + index_table(rows, lang) + [""])
+    for name in categories.names:
+        section = [fm for fm in rows if categories.resolve(fm[1].get("category")) == name]
+        if section:
+            lines += [f"## {cell(name, 60)} ({len(section)})", "", *index_table(section, lang), ""]
+    return "\n".join(lines)
 
 
 class Vault:
@@ -166,13 +178,49 @@ class Vault:
                 metas.append((str(path.parent.relative_to(self.dir)), json.loads(path.read_text())))
             except (OSError, json.JSONDecodeError):
                 continue
-        (self.dir / "INDEX.md").write_text(render_index(metas, self.cfg.report_language))
+        (self.dir / "INDEX.md").write_text(render_index(metas, self.cfg.report_language, self.cfg.categories))
 
-    def commit_and_push(self, paths: list[str], message: str) -> None:
+    def apply_categories(self, items: list[Item]) -> list[str]:
+        """Bring meta.json and the report header of every published reel in line with its category in the state
+        (the local copy of report.md too, so a later publish keeps it). Returns the vault folders changed."""
+        cats, lang = self.cfg.categories, self.cfg.report_language
+        changed = []
+        for item in items:
+            meta_path = self.dir / item.folder / "meta.json" if item.folder else None
+            if not cats.enabled or not meta_path or not meta_path.exists():
+                continue
+            category = cats.resolve(item.category)
+            dirty = False
+            try:
+                meta = json.loads(meta_path.read_text())
+            except (OSError, json.JSONDecodeError):
+                continue
+            if meta.get("category") != category:
+                meta["category"] = category
+                meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
+                dirty = True
+            local = self.cfg.items_dir / item.key / "report.md" if item.platform else None
+            for path in (meta_path.parent / "report.md", local):
+                if path and path.exists():
+                    text = path.read_text()
+                    updated = set_category_line(text, lang, category)
+                    if updated != text:
+                        path.write_text(updated)
+                        dirty = dirty or path.parent == meta_path.parent
+            if dirty:
+                changed.append(item.folder)
+        return changed
+
+    def commit_and_push(self, paths: list[str], message: str, push_unchanged: bool = True) -> bool:
+        """Commit the paths if they changed and push; push_unchanged=False skips the push when nothing changed.
+        Returns whether a commit was made."""
         self.git("add", "--", *paths)
-        if self.git("diff", "--cached", "--quiet", check=False).returncode != 0:
+        committed = self.git("diff", "--cached", "--quiet", check=False).returncode != 0
+        if committed:
             self.git("commit", "--quiet", "-m", message)
-        self.git("push", "--quiet", "origin", self.cfg.vault_branch)
+        if committed or push_unchanged:
+            self.git("push", "--quiet", "origin", self.cfg.vault_branch)
+        return committed
 
     def publish(self, item: Item, item_dir: Path, dl: dict[str, Any], extra: dict[str, Any] | None = None) -> str:
         transcript_path = item_dir / "transcript.json"

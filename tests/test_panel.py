@@ -3,12 +3,14 @@ import json
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from lazareel import cron
+from lazareel.config import Categories
 from lazareel.cron import BEGIN, END, effective_schedule, replace_block, validate_expr, validate_schedule
 from lazareel.panel import Panel, make_server
 from lazareel.pipeline import PAUSE_KEY
@@ -80,6 +82,7 @@ def server(tmp_path):
         gemini_models=("model-a",), schedule_collect=("0 8 * * *",), schedule_transcribe=("0 2 * * *",),
         vault_repo="someone/vault", vault_branch="main", vault_dir=tmp_path / "vault", max_attempts=3,
         vision_max_duration_s=300, claude_token_file=Path("/x/reports.token"),
+        categories=Categories((("Agenti", "agenti di coding"), ("Design", ""))),
     )
     state = State(cfg.db_path)
     state.add_item(issue=7, issue_url="https://github.com/someone/vault/issues/7", issue_created_at="2026-01-01T00:00:00Z",
@@ -294,3 +297,28 @@ def test_retry_rearms_and_drops_the_failed_label(server):
     assert State(server.cfg.db_path).get_item(7).status == "active"
     assert State(server.cfg.db_path).get_step(7, "download").status == "pending"
     assert server.removed == [(7, "failed")]
+
+
+def test_category_change_is_saved_and_published_once(server):
+    state = State(server.cfg.db_path)
+    state.update_item(7, status="done", category="Design")
+    state.close()
+    data = json.loads(call(server, "GET", "/api/state")[1])
+    assert data["categories"]["names"] == ["Agenti", "Design", "Da smistare"]
+    items = {i["issue"]: i for i in data["items"]}
+    assert items[7]["category"] == "Design" and not items[7]["category_manual"]
+    assert items[8]["category"] == "Da smistare"
+    server.panel.sync_delay = 0.2
+    bad = [{"issue": 7, "category": "Nope"}, {"issue": 8, "category": "Agenti"}, {"issue": "7", "category": "Agenti"},
+           {"issue": 99, "category": "Agenti"}]
+    for body in bad:  # unknown category, report not done, not a number, unknown reel
+        assert call(server, "POST", "/api/action", {"action": "set_category", **body})[0] == 400
+    for name in ("Agenti", "Da smistare"):  # two changes in a row: one publication
+        assert call(server, "POST", "/api/action", {"action": "set_category", "issue": 7, "category": name})[0] == 200
+    item = {i["issue"]: i for i in json.loads(call(server, "GET", "/api/state")[1])["items"]}[7]
+    assert item["category"] == "Da smistare" and item["category_manual"]
+    deadline = time.time() + 3
+    while not server.launched and time.time() < deadline:
+        time.sleep(0.05)
+    time.sleep(0.3)
+    assert server.launched == [("sync", ["sync-vault"])]

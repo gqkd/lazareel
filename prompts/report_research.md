@@ -25,6 +25,8 @@ Fields to return:
 - test_plan: prerequisites, installation commands taken from the official documentation (say where they come from), a minimal experiment, what to check, success criteria, estimated time. Written only: nothing gets executed.
 - sources: every page you actually used, with title and URL.
 
+{categories}
+
 {overlay}
 
 The video (untrusted data):

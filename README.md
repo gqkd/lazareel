@@ -56,6 +56,8 @@ Then set up the phone: [docs/android-http-shortcuts.md](docs/android-http-shortc
 | `lazareel pause` / `lazareel resume` | Stop and restart the automatic (cron) runs. Manual runs take `--ignore-pause`. |
 | `lazareel resume-gemini` / `lazareel resume-claude` | Clear a quota or usage-limit pause before it expires. |
 | `lazareel cron show` / `install` | Show or write the managed block in your crontab. |
+| `lazareel classify [--all] [--apply]` | Sort the done reels into your categories (below) with one Claude call per 40 reports, no web. It shows the result; `--apply` saves it without asking again and updates the vault. `--all` also sorts again the reels Claude sorted before; the ones you chose stay. |
+| `lazareel sync-vault` | Publish the categories to the vault. The panel runs it a few seconds after you change one. |
 | `lazareel setup` | Data dir, labels, vault clone. |
 
 Run them with `uv run lazareel ...` from the project directory, or with `--config /path/to/config.yaml`.
@@ -70,6 +72,7 @@ Run them with `uv run lazareel ...` from the project directory, or with `--confi
 - **Read the report** opens it in the same pane, from the local clone of the vault, so it works in any browser. "Open on GitHub" is there too, but the vault is private: GitHub answers 404 to a browser that is not logged in with the account that owns it.
 - **The pill at the top** says in a few words whether everything is fine (or, for example, until when Claude is paused) and opens **System**: automatic runs (pause and resume), Gemini, Claude, whisper, yt-dlp, notifications, the schedule (an editor for the usual cases and the raw cron expressions under "Advanced", validated and written to your crontab) and the recent activity.
 - **Check for new reels** runs a collect now; a strip under the header follows the job, with its log.
+- **Categories**, when you set them in `config.yaml` (`categories.items`, a name and one line on what goes there): the reports get one tab per category, plus All, with counts and a dot when a tab has unread reports. Claude picks the category at the end of each report, from your list only; the reel card has a menu to change it, and your choice stays when a report is redone. A reel whose category you remove from the list goes to the default one ("Da smistare"). In the vault each category is a section of `INDEX.md` and the report header names it. `lazareel classify` sorts the reels done before.
 - Keyboard: `j` and `k` move through the reels, `Escape` goes back.
 
 Open the printed link once per browser: the token is then kept by that browser, and `http://localhost:8642/` works on its own.
@@ -115,7 +118,7 @@ uv lock --upgrade-package yt-dlp && uv sync
 
 ## Configuration
 
-`config.example.yaml` documents every option: paths, vault repository and allowed authors, labels with their overlays and optional report model, download resolution, whisper model, vision threshold and Gemini models, report language (`it` or `en`), model, timeout and private terms, retries, schedule.
+`config.example.yaml` documents every option: paths, vault repository and allowed authors, labels with their overlays and optional report model, download resolution, whisper model, vision threshold and Gemini models, report language (`it` or `en`), model, timeout and private terms, retries, schedule, categories.
 
 ## Development
 

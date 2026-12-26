@@ -171,7 +171,25 @@ class Pipeline:
                     summary["waiting"] += self.state.get_step(item.issue, "transcribe").status == "waiting"
             except Exception:  # noqa: BLE001  one bad issue must not stop the others
                 log.exception("issue #%s: unexpected error", issue["number"])
+        try:
+            self.sync_categories()  # changes made in the panel while this run held the vault
+        except Exception as exc:  # noqa: BLE001  the reports are published: this can wait for the next run
+            log.warning("categories not published to the vault: %s", exc)
         return summary
+
+    def sync_categories(self, pull: bool = True) -> int:
+        """Publish the categories of the state to the vault (meta.json, report header, INDEX.md) in one commit,
+        and push only when something changed. Returns the number of reels changed. Caller holds collect.lock."""
+        if not self.cfg.categories.enabled:
+            return 0
+        self.vault.ensure()
+        if pull:
+            self.vault.sync()
+        changed = self.vault.apply_categories(self.state.items())
+        self.vault.write_index()
+        if self.vault.commit_and_push([*changed, "INDEX.md"], f"categories: {len(changed)} reel(s)", push_unchanged=False):
+            log.info("categories published to the vault: %d reel(s) changed", len(changed))
+        return len(changed)
 
     def forget_closed(self, open_numbers: set[int], complete: bool) -> None:
         """Items whose issue was closed by hand stop counting (and stop blocking duplicates): active ones, and the
@@ -328,6 +346,9 @@ class Pipeline:
             return "waiting"
         if info.get("guard_blocked"):
             self.event("report_guard", item.issue, count=info["guard_blocked"])
+        fresh = self.state.get_item(item.issue)
+        if info.get("category") and not (fresh.category_manual and fresh.category in self.cfg.categories.names):
+            self.state.update_item(item.issue, category=info["category"], category_manual=0)
         self.state.set_step(item.issue, "report", "running", data={"report": info})
         log.info(
             "issue #%s: report by %s, %s web call(s), %s blocked, %ss",
@@ -349,6 +370,8 @@ class Pipeline:
         report = self.state.get_step(item.issue, "report").data.get("report") or {}
         if report:
             extra["report"] = {k: report.get(k) for k in ("title", "verdict", "model", "web_calls")}
+        if self.cfg.categories.enabled:
+            extra["category"] = self.cfg.categories.resolve(self.state.get_item(item.issue).category)
         folder = self.vault.publish(item, self.item_dir(item), dl, extra=extra)
         self.state.update_item(item.issue, folder=folder)
         self.event("published", item.issue)

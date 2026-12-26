@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -18,6 +19,7 @@ from .download import ytdlp_version
 from .pipeline import (
     CLAUDE_PAUSE_KEY, GEMINI_PAUSE_KEY, PAUSE_KEY, STEPS, Pipeline, claude_paused_until, gemini_pauses,
 )
+from .report import ReportError
 from .state import State
 
 log = logging.getLogger("lazareel")
@@ -209,6 +211,78 @@ def cmd_resume(cfg: Config, args: argparse.Namespace) -> int:
     return 0
 
 
+def publish_categories(cfg: Config) -> int:
+    """Write the categories of the state to the vault, unless a collect run holds it (it does so at its end)."""
+    with try_lock(cfg.locks_dir / "collect.lock") as acquired:
+        if not acquired:
+            print("a collect run holds the vault: it publishes the categories when it ends")
+            return 0
+        pipeline = make_pipeline(cfg)
+        try:
+            changed = pipeline.sync_categories()
+        except Exception as exc:  # noqa: BLE001  told to the panel as an event
+            log.error("categories not published to the vault: %s", exc)
+            pipeline.event("categories_failed", error=str(exc)[:200])
+            return 1
+    print(f"vault up to date: {changed} reel(s) changed")
+    return 0
+
+
+def cmd_sync_vault(cfg: Config, args: argparse.Namespace) -> int:
+    return publish_categories(cfg)
+
+
+def cmd_classify(cfg: Config, args: argparse.Namespace) -> int:
+    from .classify import candidates, classify, read_report, signature
+
+    cats = cfg.categories
+    if not cats.enabled:
+        print("no categories in config.yaml (categories.items): nothing to sort")
+        return 1
+    state = State(cfg.db_path)
+    items = candidates(cfg, state, redo=args.all)
+    if not items:
+        print("every report already has a category (--all sorts again the ones Claude chose)")
+        return 0
+    saved_path = cfg.data_dir / "classify_proposal.json"
+    sig = signature(cfg, items)
+    try:
+        saved = json.loads(saved_path.read_text())
+    except (OSError, ValueError):
+        saved = {}
+    if args.apply and saved.get("signature") == sig:
+        picks = {int(k): v for k, v in saved["picks"].items() if v in cats.names}
+    else:
+        print(f"asking Claude to sort {len(items)} report(s)...")
+        try:
+            picks = classify(cfg, items)
+        except ReportError as exc:
+            print(f"classification failed: {exc}")
+            return 1
+        saved_path.write_text(json.dumps({"signature": sig, "picks": picks}, ensure_ascii=False))
+    for item in items:
+        title = read_report(cfg, item).get("title") or item.video_id or ""
+        now = f" (was {item.category})" if item.category else ""
+        print(f"#{item.issue:<4} {picks.get(item.issue, '-'):<24} {title[:70]}{now}")
+    print()
+    for name in cats.names:
+        count = sum(1 for v in picks.values() if v == name)
+        if count:
+            print(f"{count:>4}  {name}")
+    missing = [item.issue for item in items if item.issue not in picks]
+    if missing:
+        print(f"no answer for {len(missing)} report(s): {', '.join(f'#{i}' for i in missing)} (they stay as they are)")
+    if not args.apply:
+        again = "lazareel classify --all --apply" if args.all else "lazareel classify --apply"
+        print(f"\nnothing saved yet: {again} saves these categories without asking Claude again")
+        return 0
+    for issue, name in picks.items():
+        state.update_item(issue, category=name, category_manual=0)
+    saved_path.unlink(missing_ok=True)
+    print(f"saved {len(picks)} categories")
+    return publish_categories(cfg)
+
+
 def cmd_serve(cfg: Config, args: argparse.Namespace) -> int:
     from .panel import serve
 
@@ -242,6 +316,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("setup", help="create data dirs, labels and the vault clone")
     p_cron = sub.add_parser("cron", help="show or install the managed crontab block")
     p_cron.add_argument("action", choices=["show", "install"])
+    p_cl = sub.add_parser("classify", help="sort the done reels into your categories (shows the result; --apply saves)")
+    p_cl.add_argument("--all", action="store_true", help="also sort again the reels Claude already sorted (not yours)")
+    p_cl.add_argument("--apply", action="store_true", help="save the categories and publish them to the vault")
+    sub.add_parser("sync-vault", help="publish the categories to the vault (the panel runs it after a change)")
     args = parser.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -259,5 +337,7 @@ def main(argv: list[str] | None = None) -> int:
         "pause": cmd_pause,
         "resume": cmd_resume,
         "serve": cmd_serve,
+        "classify": cmd_classify,
+        "sync-vault": cmd_sync_vault,
     }[args.command]
     return handler(cfg, args)

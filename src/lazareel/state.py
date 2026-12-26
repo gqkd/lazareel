@@ -62,6 +62,8 @@ CREATE TABLE IF NOT EXISTS events (
 MIGRATIONS = {
     # column added after the first release of the schema
     ("items", "runs"): "ALTER TABLE items ADD COLUMN runs INTEGER NOT NULL DEFAULT 1",
+    ("items", "category"): "ALTER TABLE items ADD COLUMN category TEXT",
+    ("items", "category_manual"): "ALTER TABLE items ADD COLUMN category_manual INTEGER NOT NULL DEFAULT 0",
 }
 
 
@@ -80,6 +82,8 @@ class Item:
     duplicate_of: int | None
     failure_commented: bool
     runs: int
+    category: str | None = None  # one of the user's categories (config categories.items)
+    category_manual: bool = False  # set by the user: a new report or a classification keeps it
 
     @property
     def key(self) -> str:
@@ -262,4 +266,6 @@ def _item(row: sqlite3.Row) -> Item:
         duplicate_of=row["duplicate_of"],
         failure_commented=bool(row["failure_commented"]),
         runs=row["runs"],
+        category=row["category"],
+        category_manual=bool(row["category_manual"]),
     )

@@ -9,7 +9,7 @@ import pytest
 import lazareel.pipeline as pipeline_mod
 import lazareel.report as report
 from lazareel import guard
-from lazareel.config import LabelSpec
+from lazareel.config import Categories, LabelSpec
 from lazareel.pipeline import CLAUDE_PAUSE_KEY, Pipeline, claude_paused_until
 from lazareel.report import (
     RESEARCH_TOOLS, ClaudeRun, ReportError, build_research_prompt, check_session,
@@ -18,7 +18,7 @@ from lazareel.report import (
 from lazareel.state import State
 
 
-def make_cfg(tmp_path, overlay_text="Overlay for training."):
+def make_cfg(tmp_path, overlay_text="Overlay for training.", categories=Categories()):
     overlay = tmp_path / "training.md"
     overlay.write_text(overlay_text)
     return SimpleNamespace(
@@ -28,6 +28,7 @@ def make_cfg(tmp_path, overlay_text="Overlay for training."):
         report_work_dir=tmp_path / "work", report_timeout_s=60,
         report_private_terms=("secret-project",), data_dir=tmp_path,
         items_dir=tmp_path / "items", vault_dir=tmp_path / "vault", max_attempts=3, failed_label="failed",
+        categories=categories, claude_token_file=None, logs_dir=tmp_path / "logs",
     )
 
 
@@ -284,7 +285,7 @@ def fake_claude(web_ok=2, guard_checks=None):
 
 
 def item_for(tmp_path, label="training"):
-    item = SimpleNamespace(issue=1, key="instagram_abc", label=label)
+    item = SimpleNamespace(issue=1, key="instagram_abc", label=label, category=None, category_manual=False)
     item_dir = tmp_path / "items" / item.key
     item_dir.mkdir(parents=True)
     (item_dir / "transcript.md").write_text("words")
@@ -379,6 +380,20 @@ def test_report_step_stores_title_and_verdict(tmp_path, monkeypatch):
     assert pipe._step_report(state.get_item(1)) == "done"
     assert state.get_step(1, "report").data["report"]["title"] == "T"
     assert [e["kind"] for e in state.recent_events()] == ["report_guard"]
+
+
+def test_report_step_stores_claudes_category_unless_the_user_chose_one(tmp_path, monkeypatch):
+    pipe, state = pipeline_for(tmp_path)
+    pipe.cfg.categories = Categories((("Agenti", ""), ("Design", "")))
+    monkeypatch.setattr(pipeline_mod, "generate_report", lambda *a: {"title": "T", "category": "Design"})
+    assert pipe._step_report(state.get_item(1)) == "done"
+    assert state.get_item(1).category == "Design" and not state.get_item(1).category_manual
+    state.update_item(1, category="Agenti", category_manual=1)
+    pipe._step_report(state.get_item(1))  # a reprocess keeps the user's choice
+    assert state.get_item(1).category == "Agenti"
+    state.update_item(1, category="Removed")  # unless it is no longer in the list
+    pipe._step_report(state.get_item(1))
+    assert state.get_item(1).category == "Design" and not state.get_item(1).category_manual
 
 
 def test_usage_limit_waits_without_attempts(tmp_path, monkeypatch):

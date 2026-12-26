@@ -35,6 +35,9 @@ const STRINGS = {
     gYou: "Tocca a te", gReports: "Report", gWorking: "In lavorazione", gArchive: "Archivio",
     keys: "per scorrere", unread: "Non ancora letto",
     showAll: (n) => `Mostra tutti i report (${n})`,
+    catAll: "Tutti", catTabs: "Categorie dei report", catLabel: "Categoria",
+    catByYou: "Categoria scelta da te", catByClaude: "Categoria scelta da Claude: cambiala se non ti torna",
+    catEmpty: "Nessun report in questa categoria.", catUnread: "Ci sono report non letti",
     emptyList: "Nessun reel ancora.",
     welcomeTitle: "Ancora nessun reel",
     welcomeSteps: [
@@ -187,6 +190,9 @@ const STRINGS = {
     gYou: "Needs you", gReports: "Reports", gWorking: "In progress", gArchive: "Archive",
     keys: "to move", unread: "Not read yet",
     showAll: (n) => `Show all reports (${n})`,
+    catAll: "All", catTabs: "Report categories", catLabel: "Category",
+    catByYou: "Category chosen by you", catByClaude: "Category chosen by Claude: change it if it does not fit",
+    catEmpty: "No report in this category.", catUnread: "There are unread reports",
     emptyList: "No reels yet.",
     welcomeTitle: "No reels yet",
     welcomeSteps: [
@@ -321,6 +327,7 @@ let listSig = "", detailSig = "";
 let editorOpen = false;
 let openLog = "";
 let showAll = false;
+let catTab = localStorage.getItem("lazareel-cat") || "";  // the category tab of the reports ("" = all)
 const openSteps = new Set();  // done reels whose folded checks were opened
 const dismissed = new Set();
 const reports = new Map();  // issue -> {markdown, github_url, truncated} or {error, github_url}
@@ -737,12 +744,58 @@ function groupsOf(state) {
   return groups;
 }
 
+// the category tab in use: "" (all) when categories are off or the saved one is no longer in the list
+function currentTab(state) {
+  return state.categories && state.categories.names.includes(catTab) ? catTab : "";
+}
+
+function visibleReports(state, reports) {
+  const tab = currentTab(state);
+  return tab ? reports.filter((i) => i.category === tab) : reports;
+}
+
+function setTab(name) {
+  catTab = name;
+  showAll = false;
+  localStorage.setItem("lazareel-cat", name);
+  if (route().kind === "list" && wide()) renderDetail(current, true);
+  renderList(current);
+}
+
+function categoryTabs(state, reports, read) {
+  const tab = currentTab(state);
+  const nav = el("div", { class: "tabs", role: "tablist", "aria-label": S.catTabs });
+  const make = (name, label, items) => {
+    const unread = items.some((i) => !read.has(i.issue));
+    const b = el("button", { type: "button", role: "tab", class: `tab${items.length ? "" : " empty"}`,
+      "aria-selected": String(name === tab), onclick: () => setTab(name) },
+      label, el("span", { class: "count mono" }, String(items.length)),
+      unread ? el("i", { class: "unread-dot", title: S.catUnread }) : null);
+    return b;
+  };
+  nav.append(make("", S.catAll, reports));
+  for (const name of state.categories.names) nav.append(make(name, name, reports.filter((i) => i.category === name)));
+  return nav;
+}
+
+function categorySelect(item, state) {
+  if (!state.categories || item.status !== "done") return null;
+  const select = el("select", { class: "cat", "aria-label": S.catLabel, title: item.category_manual ? S.catByYou : S.catByClaude });
+  for (const name of state.categories.names) {
+    const option = el("option", { value: name }, name);
+    if (name === item.category) option.selected = true;
+    select.append(option);
+  }
+  select.addEventListener("change", () => act({ action: "set_category", issue: item.issue, category: select.value }));
+  return select;
+}
+
 function wide() { return window.matchMedia("(min-width: 861px)").matches; }
 
 // the reel shown on the right when the route names none (wide screens only)
 function defaultIssue(state) {
   const g = groupsOf(state);
-  const first = g.you[0] || g.reports[0] || g.working[0];
+  const first = g.you[0] || visibleReports(state, g.reports)[0] || g.working[0];
   return first ? first.issue : null;
 }
 
@@ -788,7 +841,7 @@ function renderList(state) {
   const sel = selectedIssue(state);
   const read = readSet();
   const sig = JSON.stringify([state.items, sel, state.transcribing, state.jobs.transcribe && state.jobs.transcribe.running,
-    state.claude_paused_until, S.locale, showAll, [...read].length, new Date().getDate()]);
+    state.claude_paused_until, S.locale, showAll, [...read].length, new Date().getDate(), currentTab(state), state.categories]);
   if (sig === listSig) return;
   listSig = sig;
   const box = $("list");
@@ -801,9 +854,12 @@ function renderList(state) {
   if (g.you.length) { out.push(head(S.gYou, g.you.length, keys())); out.push(...g.you.map((i) => row(i, state, i.issue === sel, false))); }
   if (g.reports.length) {
     out.push(head(S.gReports, g.reports.length, keys()));
-    const shown = showAll ? g.reports : g.reports.slice(0, LIST_LIMIT);
+    if (state.categories) out.push(categoryTabs(state, g.reports, read));
+    const reports = visibleReports(state, g.reports);
+    const shown = showAll ? reports : reports.slice(0, LIST_LIMIT);
     out.push(...shown.map((i) => row(i, state, i.issue === sel, !read.has(i.issue))));
-    if (shown.length < g.reports.length) out.push(el("button", { class: "more", type: "button", onclick: () => { showAll = true; renderList(current); } }, S.showAll(g.reports.length)));
+    if (!reports.length) out.push(el("p", { class: "empty" }, S.catEmpty));
+    if (shown.length < reports.length) out.push(el("button", { class: "more", type: "button", onclick: () => { showAll = true; renderList(current); } }, S.showAll(reports.length)));
   }
   if (g.working.length) { out.push(head(S.gWorking, g.working.length, keys())); out.push(...g.working.map((i) => row(i, state, i.issue === sel, false))); }
   if (g.archive.length) { out.push(head(S.gArchive, g.archive.length, keys())); out.push(...g.archive.map((i) => row(i, state, i.issue === sel, false))); }
@@ -857,6 +913,7 @@ function renderReel(item, state) {
   const info = itemState(item, state);
   const dl = item.steps.download;
   const facts = el("div", { class: "facts" },
+    categorySelect(item, state),
     labelPill(item.label),
     item.platform ? el("span", {}, S.platforms[item.platform] || item.platform) : null,
     dl.author ? el("span", {}, `@${dl.author}`) : null,
@@ -1265,7 +1322,7 @@ function renderDetail(state, force = false) {
     state.jobs.transcribe && state.jobs.transcribe.running, state.whisper_queue, state.schedule, state.schedule_source,
     state.next_runs, state.ytdlp, events.length && events[0].id, S.locale, notificationsOn()]);
   else sig = JSON.stringify([r, issue, item, state.transcribing, state.jobs.transcribe && state.jobs.transcribe.running,
-    state.claude_paused_until, state.next_runs.collect, S.locale, new Date().getDate()]);
+    state.claude_paused_until, state.next_runs.collect, S.locale, new Date().getDate(), state.categories]);
   if (!force && (sig === detailSig || (r.kind === "system" && editorOpen))) return;
   detailSig = sig;
   const open = new Set([...document.querySelectorAll("#detail details[open]")].map((d) => d.dataset.key));

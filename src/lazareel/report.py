@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .config import Config
+from .config import Categories, Config
 from .guard import oauth_account, private_terms
 from .state import Item
 from .texts import t
@@ -80,6 +80,31 @@ RESEARCH_SCHEMA: dict[str, Any] = {
         "test_plan", "sources",
     ],
 }
+
+
+def research_schema(categories: Categories) -> dict[str, Any]:
+    """RESEARCH_SCHEMA, plus the category (one of the user's, nothing else) when categories are configured."""
+    if not categories.enabled:
+        return RESEARCH_SCHEMA
+    schema = json.loads(json.dumps(RESEARCH_SCHEMA))
+    schema["properties"]["category"] = {"type": "string", "enum": list(categories.names)}
+    schema["required"].append("category")
+    return schema
+
+
+def categories_text(categories: Categories) -> str:
+    """The user's categories for a prompt: one per line with its description."""
+    return "\n".join(f'- "{name}"' + (f": {desc}" if desc else "") for name, desc in categories.items)
+
+
+def category_prompt(categories: Categories) -> str:
+    if not categories.enabled:
+        return ""
+    return (
+        "Also return category: the one of the user's categories this video belongs to, by its main topic.\n"
+        f"{categories_text(categories)}\n"
+        f'If none of them fits clearly, return "{categories.default}".'
+    )
 
 
 class ReportError(RuntimeError):
@@ -414,7 +439,7 @@ def build_research_prompt(cfg: Config, label: str, dl: dict[str, Any], transcrip
     ])
     return _prompt("report_research.md").format(
         language=lang, label=label, overlay=overlay_text(cfg, label), max_calls=RESEARCH_CALLS_HINT,
-        today=time.strftime("%Y-%m-%d"), data=data,
+        today=time.strftime("%Y-%m-%d"), data=data, categories=category_prompt(cfg.categories),
     )
 
 
@@ -451,9 +476,24 @@ def one_line(text: Any, limit: int) -> str:
     return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
 
 
+def category_line(lang: str, category: str) -> str:
+    return f"**{t(lang, 'rep_category')}:** {one_line(category, 60)}  "
+
+
+def set_category_line(md: str, lang: str, category: str) -> str:
+    """report.md with its category line set: replaced, or added under the label line (older reports)."""
+    line = category_line(lang, category)
+    current = re.compile(rf"(?m)^\*\*{re.escape(t(lang, 'rep_category'))}:\*\* .*$")
+    if current.search(md):
+        return current.sub(lambda _: line, md, count=1)
+    label = re.compile(rf"(?m)^\*\*{re.escape(t(lang, 'rep_label'))}:\*\* .*$")
+    found = label.search(md)
+    return md[: found.end()] + "\n" + line + md[found.end():] if found else md
+
+
 def render_report(
     research: dict[str, Any], dl: dict[str, Any], label: str, lang: str, seen: set[str], model: str | None,
-    fetched: set[str] | None = None,
+    fetched: set[str] | None = None, category: str | None = None,
 ) -> str:
     """seen: URLs that appeared in the research (search results or pages); fetched: pages actually opened.
     A source neither opened nor seen is marked as not found, one only seen in search results as such."""
@@ -467,6 +507,7 @@ def render_report(
         f"# {title}", "",
         f"**{t(lang, 'rep_video')}:** {video}  ",
         f"**{t(lang, 'rep_label')}:** {label}  ",
+        *([category_line(lang, category)] if category else []),
         f"**{t(lang, 'rep_verdict')}:** {one_line(research.get('verdict'), 160)}", "",
     ]
     lines += section("rep_summary", safe_markdown(research.get("summary")))
@@ -522,7 +563,7 @@ def generate_report(item: Item, item_dir: Path, dl: dict[str, Any], cfg: Config)
     settings = guard_settings(write_guard(work, terms_file, guard_log))
     try:
         prompt = build_research_prompt(cfg, item.label, dl, read("transcript.md"), read("analisi_video.md"))
-        r1 = run_claude(prompt, RESEARCH_TOOLS, RESEARCH_SCHEMA, system, cfg, work,
+        r1 = run_claude(prompt, RESEARCH_TOOLS, research_schema(cfg.categories), system, cfg, work,
                         cfg.report_timeout_s, logs / "research.jsonl", settings, report_model(cfg, item.label))
         web_calls = sum(1 for c in r1.calls if c["name"] in RESEARCH_TOOLS)
         checks = len(guard_log.read_text().splitlines()) if guard_log.exists() else 0
@@ -540,9 +581,13 @@ def generate_report(item: Item, item_dir: Path, dl: dict[str, Any], cfg: Config)
         shutil.rmtree(work, ignore_errors=True)
 
     model = r1.init.get("model")
-    (item_dir / "report.md").write_text(
-        render_report(research, dl, item.label, lang, r1.urls_seen(), model, r1.urls_fetched())
-    )
+    cats = cfg.categories
+    picked = cats.resolve(research.get("category"))  # Claude's choice, only from the user's list
+    kept = item.category_manual and item.category in cats.names  # the user's own choice wins
+    (item_dir / "report.md").write_text(render_report(
+        research, dl, item.label, lang, r1.urls_seen(), model, r1.urls_fetched(),
+        category=item.category if kept else picked,
+    ))
     info = {
         "title": one_line(research.get("title"), 120),
         "verdict": one_line(research.get("verdict"), 160),
@@ -552,6 +597,7 @@ def generate_report(item: Item, item_dir: Path, dl: dict[str, Any], cfg: Config)
         "web_failed": r1.web_failed,
         "guard_blocked": r1.guard_blocked,
         "cost_usd": round(r1.cost, 4),
+        "category": picked,
         "seconds": round(time.monotonic() - started, 1),
     }
     (item_dir / "report.json").write_text(

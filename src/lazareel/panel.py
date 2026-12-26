@@ -137,6 +137,9 @@ class Panel:
         self.vault = Vault(cfg, None)
         self.cache: dict[Path, tuple[float, Any]] = {}
         self.covers = threading.Semaphore(2)  # at most two ffmpeg at once when the page asks for many covers
+        self.sync_delay = 5.0  # seconds: category changes made in a row go to the vault in one commit
+        self.sync_timer: threading.Timer | None = None
+        self.sync_proc: subprocess.Popen | None = None
         self.cover_failed: set[tuple[str, float]] = set()  # (item key, download.json mtime): not retried
 
     # data
@@ -191,6 +194,8 @@ class Panel:
             "verdict": report.get("verdict"),
             "report_url": self.vault.report_url(item.folder) if item.folder else None,
             "can_transcribe": can_transcribe,
+            "category": self.cfg.categories.resolve(item.category),
+            "category_manual": item.category_manual,
         }
 
     def snapshot(self) -> dict[str, Any]:
@@ -219,6 +224,11 @@ class Panel:
                     {"model": m, "paused_until": gemini_pauses(state).get(m)} for m in self.cfg.gemini_models
                 ],
                 "claude_paused_until": claude_paused_until(state) or None,
+                "categories": (
+                    {"names": list(self.cfg.categories.names), "default": self.cfg.categories.default,
+                     "descriptions": {n: d for n, d in self.cfg.categories.items if d}}
+                    if self.cfg.categories.enabled else None
+                ),
                 "claude_account": self.cfg.claude_token_file.stem if self.cfg.claude_token_file else None,
                 "schedule": schedule,
                 "schedule_source": source,
@@ -327,6 +337,28 @@ class Panel:
         log.info("panel: started %s%s (pid %s)", name, f" #{issue}" if issue else "", proc.pid)
         return 202, {"started": name, "issue": issue}
 
+    def schedule_sync(self) -> None:
+        """Publish the categories to the vault a few seconds after the last change (lazareel sync-vault)."""
+        with self.lock:
+            if self.sync_timer:
+                self.sync_timer.cancel()
+            self.sync_timer = threading.Timer(self.sync_delay, self.run_sync)
+            self.sync_timer.daemon = True
+            self.sync_timer.start()
+
+    def run_sync(self) -> None:
+        with self.lock:
+            if self.sync_proc and self.sync_proc.poll() is None:  # one at a time: try again when it is done
+                self.sync_timer = threading.Timer(self.sync_delay, self.run_sync)
+                self.sync_timer.daemon = True
+                self.sync_timer.start()
+                return
+            log_path = self.cfg.logs_dir / "panel-sync.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            self.sync_proc = self.launcher(self.cfg, "sync", ["sync-vault"], log_path)
+            self.sync_timer = None
+        log.info("panel: publishing the categories to the vault (pid %s)", self.sync_proc.pid)
+
     def action(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         action = body.get("action")
         if action == "collect":
@@ -348,6 +380,16 @@ class Panel:
                     return 400, {"error": "unknown issue"}
                 Pipeline(self.cfg, state, self.github(self.cfg.vault_repo)).retry(issue)
                 return 200, {"retried": issue}
+            if action == "set_category":
+                issue, name = body.get("issue"), body.get("category")
+                item = state.get_item(issue) if isinstance(issue, int) and not isinstance(issue, bool) else None
+                if not item or item.status != "done":
+                    return 400, {"error": "unknown issue, or its report is not done"}
+                if not self.cfg.categories.enabled or name not in self.cfg.categories.names:
+                    return 400, {"error": "unknown category"}
+                state.update_item(issue, category=name, category_manual=1)
+                self.schedule_sync()
+                return 200, {"category": name}
             if action in ("pause", "resume"):
                 state.set_setting(PAUSE_KEY, "1" if action == "pause" else "0")
                 return 200, {"paused": action == "pause"}
